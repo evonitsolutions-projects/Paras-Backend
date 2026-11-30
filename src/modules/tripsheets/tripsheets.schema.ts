@@ -1,0 +1,40 @@
+import { z } from 'zod';
+import { toDbNumber } from '../../core/convert.js';
+import { createPagination, type PageQuery } from '../../core/pagination.js';
+import { idSchema } from '../../core/http.js';
+import { isoDate } from '../parcels/parcels.schema.js';
+
+const money = (label: string) =>
+  z.number().min(0).refine((v) => toDbNumber(v).length <= 10, `${label} is too large (max 10 characters)`);
+
+export const assignSchema = z.object({
+  vehicleId: idSchema,
+  parcelIds: z.array(idSchema).min(1, 'Please select at least one parcel').max(500),
+  assignedDate: isoDate,
+  driverName: z.string().trim().min(1, 'Driver name is required').max(30),
+  hamali1: z.string().trim().max(30).default(''),
+  hamali2: z.string().trim().max(30).default(''),
+  diesel: money('Diesel'),
+  toll: money('Toll').default(0),
+  hamaliCharge: money('Hamali charge'),
+});
+export type AssignBody = z.infer<typeof assignSchema>;
+
+const optionalDate = z.preprocess((v) => (v === '' ? undefined : v), isoDate.optional());
+
+export const vehicleParams = z.object({ vehicleId: idSchema });
+/** from/to default to today (view_vehicle_all_parcel opens on today..today). */
+export const rangeQuery = z.object({ from: optionalDate, to: optionalDate });
+export type RangeQuery = z.infer<typeof rangeQuery>;
+
+/** API sort key -> trusted column. */
+export const TRIP_SORT_COLUMNS = {
+  id: 'at.id',
+  assignedDate: 'at.assigned_date',
+  vehicleId: 'at.fk_vehicle_id',
+  parcelId: 'at.fk_parcel_id',
+  driverName: 'at.driverName',
+} as const;
+export type TripSortKey = keyof typeof TRIP_SORT_COLUMNS;
+export const tripPagination = createPagination({ columns: TRIP_SORT_COLUMNS, defaultSort: 'id', defaultDir: 'desc' });
+export type TripListQuery = PageQuery<TripSortKey>;

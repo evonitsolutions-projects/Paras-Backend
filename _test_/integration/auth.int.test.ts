@@ -1,0 +1,47 @@
+import crypto from 'node:crypto';
+import bcrypt from 'bcryptjs';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { pino } from 'pino';
+import { createTokenService } from '../../src/core/auth.js';
+import type { Db } from '../../src/core/db.js';
+import { createMySqlAdminRepository } from '../../src/modules/auth/auth.repository.js';
+import { createAuthService, isBcryptHash } from '../../src/modules/auth/auth.service.js';
+import { createIntegrationDb, RUN_DB_TESTS } from '../helpers/db.js';
+
+// Requires migrations/001_hash_admin.sql to be applied (admin.password VARCHAR(255)).
+describe.skipIf(!RUN_DB_TESTS)('admin repository + auth service (MySQL)', () => {
+  let db: Db;
+  const email = `int-${crypto.randomUUID()}@example.test`;
+  let id = 0;
+
+  beforeAll(async () => {
+    db = createIntegrationDb();
+    id = (await db.exec('INSERT INTO admin (email, password) VALUES (?, ?)', [email, 'plain-pass'])).insertId;
+  });
+
+  afterAll(async () => {
+    await db.exec('DELETE FROM admin WHERE email = ?', [email]);
+    await db.close();
+  });
+
+  it('finds the admin by email and id', async () => {
+    const repo = createMySqlAdminRepository(db);
+    expect(await repo.findByEmail(email)).toEqual({ id, email, password: 'plain-pass' });
+    expect(await repo.findById(id)).toMatchObject({ id, email });
+    expect(await repo.findByEmail("' OR 1=1 -- ")).toBeNull();
+  });
+
+  it('upgrades a legacy plaintext password to bcrypt on first login', async () => {
+    const repo = createMySqlAdminRepository(db);
+    const service = createAuthService({
+      admin: repo,
+      tokens: createTokenService({ secret: 'i'.repeat(48), expiresIn: '1h' }),
+      logger: pino({ level: 'silent' }),
+      bcryptRounds: 4,
+    });
+    await service.login(email, 'plain-pass');
+    const stored = (await repo.findById(id))!.password;
+    expect(isBcryptHash(stored)).toBe(true);
+    expect(await bcrypt.compare('plain-pass', stored)).toBe(true);
+  });
+});

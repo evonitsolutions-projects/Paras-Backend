@@ -1,0 +1,61 @@
+# Local stack: MySQL 8 (schema only) + phpMyAdmin + API.
+#   docker compose up -d --build
+#   API http://localhost:4000/api/health   phpMyAdmin http://localhost:8082   MySQL localhost:${DB_HOST_PORT:-3307}
+# On first start the db container runs migrations/*.sql in order (000 schema, 001 widen admin.password, 002 group members + parcel widths).
+# To load real data instead, import the full dump into the `db` service (see README).
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+      MYSQL_DATABASE: parasroadslines_db
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_general_ci"]
+    ports:
+      - "${DB_HOST_PORT:-3307}:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./migrations/000_schema.sql:/docker-entrypoint-initdb.d/000_schema.sql:ro
+      - ./migrations/001_hash_admin.sql:/docker-entrypoint-initdb.d/001_hash_admin.sql:ro
+      - ./migrations/002_group_members_and_parcel_widths.sql:/docker-entrypoint-initdb.d/002_group_members_and_parcel_widths.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-rootpass}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PMA_HOST: db
+      UPLOAD_LIMIT: 512M
+    ports:
+      - "8082:80"
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+      DB_NAME: parasroadslines_db
+      UPLOAD_DIR: /app/uploads
+    ports:
+      - "4000:4000"
+    volumes:
+      - uploads:/app/uploads
+
+volumes:
+  db_data:
+  uploads:
