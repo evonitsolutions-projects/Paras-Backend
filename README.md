@@ -156,7 +156,7 @@ Login still takes `{ email | username, password }`; the value is matched against
 - After `requireAuth`, `authorizeRole` (`src/core/access.ts`) leaves admins unrestricted and limits a `trip_assigner`
   to exactly: `GET /api/auth/me`, `POST /api/auth/logout`, `POST /api/auth/change-password`, `GET /api/dashboard/today`,
   `GET /api/tripsheets/unassigned`, `GET /api/vehicles/available`, `POST /api/tripsheets`, `GET /api/tripsheets/trips`,
-  `PUT /api/tripsheets/trip`, `DELETE /api/tripsheets/:id` (digits only), `GET /api/cities`, `POST /api/cities`.
+  `PUT /api/tripsheets/trip`, `DELETE /api/tripsheets/:id` (digits only), `GET /api/cities`, `POST /api/cities`, `GET /api/parcels/:id` (digits only).
   Everything else (including unknown paths and case variants such as `/api/DASHBOARD`) is
   `403 { error: { code: 'FORBIDDEN', message: 'You do not have permission to do this.' } }`.
 - The role is read from the token, so a role change takes effect at the next login (old tokens live until `JWT_EXPIRES_IN`).

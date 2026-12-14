@@ -27,6 +27,8 @@ export const TRIP_ASSIGNER_ALLOWED: ReadonlySet<string> = new Set([
  */
 export const TRIP_ASSIGNER_ALLOWED_PATTERNS: ReadonlyArray<{ method: string; path: RegExp; label: string }> = [
   { method: 'DELETE', path: /^\/tripsheets\/[0-9]+$/, label: 'DELETE /tripsheets/:id' },
+  // The mobile app's parcel details screen: reading one parcel only (no list, create, change or delete).
+  { method: 'GET', path: /^\/parcels\/[0-9]+$/, label: 'GET /parcels/:id' },
 ];
 
 /** A driver has no features yet: only its own session. */

@@ -43,7 +43,7 @@ describe('trip_assigner route allow-list', () => {
         'GET /vehicles/available', 'POST /tripsheets', 'GET /tripsheets/trips', 'PUT /tripsheets/trip', 'GET /cities', 'POST /cities',
       ].sort(),
     );
-    expect(TRIP_ASSIGNER_ALLOWED_PATTERNS.map((p) => p.label)).toEqual(['DELETE /tripsheets/:id']);
+    expect(TRIP_ASSIGNER_ALLOWED_PATTERNS.map((p) => p.label)).toEqual(['DELETE /tripsheets/:id', 'GET /parcels/:id']);
   });
 
   it('allows the listed routes', async () => {
@@ -59,6 +59,15 @@ describe('trip_assigner route allow-list', () => {
     expect(res.body).toEqual({ assigned: [1], skipped: [] });
     expect(db.trips).toHaveLength(1);
     await request(app).post('/api/auth/logout').set('Cookie', assigner()).expect(204);
+  });
+
+  it('lets the assigner read one parcel, but not list, change or delete parcels', async () => {
+    const { app, assigner } = setup();
+    const one = await request(app).get('/api/parcels/1').set('Cookie', assigner()).expect(200);
+    expect(one.body.id).toBe(1);
+    await request(app).get('/api/parcels').set('Cookie', assigner()).expect(403, FORBIDDEN);
+    await request(app).put('/api/parcels/1').set('Cookie', assigner()).send({}).expect(403, FORBIDDEN);
+    await request(app).delete('/api/parcels/1').set('Cookie', assigner()).expect(403, FORBIDDEN);
   });
 
   it('allows the trip review, edit, remove, city and password routes', async () => {
@@ -90,7 +99,11 @@ describe('trip_assigner route allow-list', () => {
     const { app, assigner, db } = setup();
     const denied: Array<[string, string]> = [
       ['get', '/api/parcels'],
-      ['get', '/api/parcels/1'],
+      ['get', '/api/parcels/1/x'],
+      ['get', '/api/parcels/1a'],
+      ['put', '/api/parcels/1'],
+      ['delete', '/api/parcels/1'],
+      ['post', '/api/parcels'],
       ['delete', '/api/vehicles/1'],
       ['get', '/api/vehicles'],
       ['get', '/api/vehicles/1'],
