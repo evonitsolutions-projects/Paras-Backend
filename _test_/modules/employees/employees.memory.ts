@@ -13,7 +13,10 @@ export function sampleEmployee(over: Partial<Employee> = {}): Employee {
 
 export function createMemoryEmployeesRepository(
   seed: Employee[] = [],
-  refs: { departments?: number[]; positions?: number[] } = { departments: [1, 2], positions: [1, 2] },
+  refs: { departments: Record<number, string>; positions: Record<number, string> } = {
+    departments: { 1: 'OFFICE', 2: 'VEHICLE STAFF', 3: 'Trip Sheet Assigner' },
+    positions: { 1: 'DRIVER', 2: 'HELPER' },
+  },
 ): EmployeesRepository & { rows: Employee[]; logins: Map<number, Login> } {
   const logins = new Map<number, Login>();
   const save = (id: number, l: LoginWrite | undefined) => {
@@ -59,11 +62,11 @@ export function createMemoryEmployeesRepository(
       logins.delete(id);
       return true;
     },
-    async departmentExists(id) {
-      return (refs.departments ?? []).includes(id);
+    async departmentName(id) {
+      return refs.departments[id] ?? null;
     },
-    async positionExists(id) {
-      return (refs.positions ?? []).includes(id);
+    async positionName(id) {
+      return refs.positions[id] ?? null;
     },
   };
 }

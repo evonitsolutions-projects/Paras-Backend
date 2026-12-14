@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { EMPLOYEE_ROLES } from '../../core/roles.js';
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 
@@ -18,19 +17,15 @@ export const employeeSchema = z.object({
   monthlySalary: z.coerce.number().min(0).max(99999999),
   departmentId: z.coerce.number().int().positive(),
   positionId: z.coerce.number().int().positive(),
-  /** App login. Absent = leave as it is; '' = remove it. */
-  loginRole: z.enum(['', ...EMPLOYEE_ROLES]).optional(),
-  loginUsername: z.string().trim().max(150).optional(),
-  /** '' = keep the current password. 8..72 bytes (bcrypt limit). */
+  /**
+   * App login password. The role comes from the department / position and the username is the email
+   * (employees.service). '' or absent = keep the current password. 8..72 bytes (bcrypt limit).
+   */
   loginPassword: z
     .string()
     .refine((v) => v === '' || v.length >= 8, 'Password must be at least 8 characters')
     .refine((v) => Buffer.byteLength(v, 'utf8') <= 72, 'Password is too long')
     .optional(),
-}).superRefine((v, ctx) => {
-  if (v.loginRole && !USERNAME_RE.test(v.loginUsername ?? '')) {
-    ctx.addIssue({ code: 'custom', path: ['loginUsername'], message: 'Username: 3 or more letters, digits or . _ @ + - (no spaces)' });
-  }
 });
 export type EmployeeBody = z.infer<typeof employeeSchema>;
 

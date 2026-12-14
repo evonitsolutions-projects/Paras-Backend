@@ -13,8 +13,9 @@ export interface EmployeesRepository {
   usernameTaken(username: string, exceptEmpId?: number): Promise<boolean>;
   /** Cascade (login, attendance, salary details, advances, employee) in one transaction. */
   remove(id: number): Promise<boolean>;
-  departmentExists(id: number): Promise<boolean>;
-  positionExists(id: number): Promise<boolean>;
+  /** null when there is no such department / position. */
+  departmentName(id: number): Promise<string | null>;
+  positionName(id: number): Promise<string | null>;
 }
 
 interface Row {
@@ -136,11 +137,13 @@ export function createMySqlEmployeesRepository(db: Db): EmployeesRepository {
         return (await q.exec('DELETE FROM employee WHERE emp_id = ?', [id])).affectedRows > 0;
       });
     },
-    async departmentExists(id) {
-      return (await db.query('SELECT 1 AS x FROM department WHERE dept_id = ? LIMIT 1', [id])).length > 0;
+    async departmentName(id) {
+      const rows = await db.query<{ name: string }>('SELECT dept_name AS name FROM department WHERE dept_id = ? LIMIT 1', [id]);
+      return rows[0]?.name ?? null;
     },
-    async positionExists(id) {
-      return (await db.query('SELECT 1 AS x FROM `position` WHERE position_id = ? LIMIT 1', [id])).length > 0;
+    async positionName(id) {
+      const rows = await db.query<{ name: string }>('SELECT position_name AS name FROM `position` WHERE position_id = ? LIMIT 1', [id]);
+      return rows[0]?.name ?? null;
     },
   };
 }

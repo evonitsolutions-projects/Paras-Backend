@@ -133,10 +133,18 @@ All login passwords live in `emp_password` (migration `004_emp_password.sql`, th
 Back up the database, then apply 001, 003 and 004 **before** deploying this version. A read-only view named `admin`
 (admin rows, `username` shown as `email`) keeps the legacy PHP login query working for admins with plaintext passwords.
 
-Employee logins are managed with the employee: `POST`/`PUT /api/employees` accept `loginRole`
-(`trip_assigner` | `driver`, `''` removes, absent leaves unchanged), `loginUsername` and `loginPassword`
-(blank keeps the current one). Responses carry `login: { username, role } | null`, never a password. Deleting an
-employee deletes the login. Removing a login does not end tokens already issued; they last until `JWT_EXPIRES_IN`.
+Employee logins are managed with the employee, and the server decides them:
+
+- **Role:** a department or position named like `DRIVER` gives a `driver` login, like `Trip Sheet Assigner` a
+  `trip_assigner` login (department first). An existing login keeps its role until either one changes.
+- **Username:** the employee's email.
+- **Password:** `POST`/`PUT /api/employees` accept `loginPassword`. No password means no new login, or keeps the
+  current one.
+- Moving an employee to a department and position that need no login removes it, as does deleting the employee.
+  Tokens already issued last until `JWT_EXPIRES_IN`.
+
+Responses carry `login: { username, role } | null`, never a password. `npm run db:create-user` remains for admins
+and hand-made logins.
 
 Login still takes `{ email | username, password }`; the value is matched against `emp_password.username`.
 

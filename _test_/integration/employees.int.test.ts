@@ -17,8 +17,8 @@ describe.skipIf(!RUN_DB_TESTS)('employees repository (MySQL)', () => {
       const dept = (await q.exec("INSERT INTO department (dept_name) VALUES ('INT-DEPT')")).insertId;
       const pos = (await q.exec("INSERT INTO `position` (position_name, per_day_salary) VALUES ('INT-POS', '500')")).insertId;
       const repo = createMySqlEmployeesRepository(asDb(q));
-      expect(await repo.departmentExists(dept)).toBe(true);
-      expect(await repo.positionExists(pos + 100000)).toBe(false);
+      expect(await repo.departmentName(dept)).toBe('INT-DEPT');
+      expect(await repo.positionName(pos + 100000)).toBeNull();
       const id = await repo.create(
         { fname: 'Int', lname: 'Test', address: 'A', email: '', dob: '1990-01-01', contactNumber: '', joinDate: '2025-01-01', monthlySalary: 12000.5, departmentId: dept, positionId: pos },
         { pan: 'p.pdf', licence: '' },
