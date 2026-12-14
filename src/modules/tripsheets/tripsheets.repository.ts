@@ -5,12 +5,16 @@ import type { Parcel } from '../parcels/parcels.types.js';
 import { toTripsheet, TRIP_COLUMNS, type TripRow } from './tripsheets.mapper.js';
 import type { TripListQuery } from './tripsheets.schema.js';
 import { tripPagination } from './tripsheets.schema.js';
-import type { AssignInput, AssignResult, Tripsheet, TripWithParcel, VehicleTripRow } from './tripsheets.types.js';
+import type { AssignInput, AssignResult, Tripsheet, TripRowWithVehicle, TripUpdateInput, TripWithParcel, VehicleTripRow } from './tripsheets.types.js';
 
 export interface TripsheetsRepository {
   list(q: TripListQuery): Promise<{ rows: Tripsheet[]; total: number }>;
   /** A vehicle's rows with assigned_date inside the inclusive range, with their parcels, in tripsheet id order. */
   byVehicle(vehicleId: number, from: string, to: string): Promise<TripWithParcel[]>;
+  /** Every row (with parcel and vehicle number) whose assigned_date is in the inclusive range, ordered for grouping. */
+  tripsInRange(from: string, to: string): Promise<TripRowWithVehicle[]>;
+  /** Sets the shared trip fields on every row of (vehicleId, assignedDate) in one transaction. Returns rows updated (0 = no such trip). */
+  updateTrip(input: TripUpdateInput): Promise<number>;
   /** Parcels with parcel_status 1, newest first. */
   unassignedParcels(): Promise<Parcel[]>;
   vehicleExists(id: number): Promise<boolean>;
@@ -42,6 +46,32 @@ export function createMySqlTripsheetsRepository(db: Db): TripsheetsRepository {
         [vehicleId, from, to],
       );
       return rows.map((r) => ({ ...toTripsheet(r), parcel: toParcel(r) }));
+    },
+
+    async tripsInRange(from, to) {
+      const rows = await db.query<TripRow & ParcelRow & { vehicle_no: string | null }>(
+        `SELECT ${TRIP_COLUMNS}, v.vehicle_no, ${parcelColumns('p')} FROM add_tripsheet at
+         JOIN parcel p ON p.parcel_id = at.fk_parcel_id
+         LEFT JOIN add_vehical v ON v.vehical_id = at.fk_vehicle_id
+         WHERE at.assigned_date BETWEEN ? AND ? ORDER BY at.assigned_date DESC, at.fk_vehicle_id, at.id`,
+        [from, to],
+      );
+      return rows.map((r) => ({ ...toTripsheet(r), vehicleNo: r.vehicle_no ?? '', parcel: toParcel(r) }));
+    },
+
+    async updateTrip(i) {
+      return db.tx(async (q) => {
+        const rows = await q.query<{ id: number }>(
+          'SELECT id FROM add_tripsheet WHERE fk_vehicle_id = ? AND assigned_date = ? FOR UPDATE',
+          [i.vehicleId, i.assignedDate],
+        );
+        if (rows.length === 0) return 0;
+        await q.exec(
+          'UPDATE add_tripsheet SET driverName = ?, hamali1 = ?, hamali2 = ?, diesel = ?, toll = ?, hamali_charge = ? WHERE fk_vehicle_id = ? AND assigned_date = ?',
+          [i.driverName, i.hamali1, i.hamali2, toDbNumber(i.diesel), toDbNumber(i.toll), toDbNumber(i.hamaliCharge), i.vehicleId, i.assignedDate],
+        );
+        return rows.length;
+      });
     },
 
     async unassignedParcels() {

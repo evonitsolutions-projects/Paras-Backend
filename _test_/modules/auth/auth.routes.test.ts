@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { AUTH_COOKIE } from '../../../src/core/auth.js';
-import { buildTestApp, TEST_ADMIN } from '../../helpers/testApp.js';
+import { buildTestApp, TEST_ADMIN, TEST_ASSIGNER } from '../../helpers/testApp.js';
 
 function cookieHeader(res: request.Response): string {
   const raw = res.headers['set-cookie'] as unknown as string[] | undefined;
@@ -15,7 +15,7 @@ describe('POST /api/auth/login', () => {
     const { app } = buildTestApp();
     const res = await request(app).post('/api/auth/login').send({ email: TEST_ADMIN.email, password: TEST_ADMIN.password });
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ user: { id: 1, email: TEST_ADMIN.email, username: TEST_ADMIN.email } });
+    expect(res.body).toEqual({ user: { id: 1, email: TEST_ADMIN.email, username: TEST_ADMIN.email, role: 'admin' } });
     const cookie = cookieHeader(res);
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/SameSite=Lax/i);
@@ -63,7 +63,7 @@ describe('GET /api/auth/me', () => {
     const api = await agent();
     const res = await api.get('/api/auth/me');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ user: { id: 1, email: TEST_ADMIN.email, username: TEST_ADMIN.email } });
+    expect(res.body).toEqual({ user: { id: 1, email: TEST_ADMIN.email, username: TEST_ADMIN.email, role: 'admin' } });
   });
 });
 
@@ -77,5 +77,50 @@ describe('POST /api/auth/logout', () => {
     expect(cleared).toMatch(new RegExp(`^${AUTH_COOKIE}=;`));
     expect(cleared).toMatch(/Expires=Thu, 01 Jan 1970/);
     expect((await api.get('/api/auth/me')).status).toBe(401);
+  });
+});
+
+describe('POST /api/auth/change-password', () => {
+  const body = (over: Record<string, unknown> = {}) => ({ currentPassword: TEST_ADMIN.password, newPassword: 'a-new-password', ...over });
+
+  it('requires a session (401)', async () => {
+    const { app } = buildTestApp();
+    await request(app).post('/api/auth/change-password').send(body()).expect(401);
+  });
+
+  it('204 and the new password works for login; the old one no longer does', async () => {
+    const { app, agent } = buildTestApp();
+    const api = await agent();
+    await api.post('/api/auth/change-password').send(body()).expect(204);
+    await request(app).post('/api/auth/login').send({ email: TEST_ADMIN.email, password: TEST_ADMIN.password }).expect(401);
+    await request(app).post('/api/auth/login').send({ email: TEST_ADMIN.email, password: 'a-new-password' }).expect(200);
+  });
+
+  it('wrong current password is 400 INVALID_CURRENT_PASSWORD (not 401) and keeps the old password', async () => {
+    const { app, agent } = buildTestApp();
+    const api = await agent();
+    const res = await api.post('/api/auth/change-password').send(body({ currentPassword: 'wrong' })).expect(400);
+    expect(res.body).toEqual({ error: { code: 'INVALID_CURRENT_PASSWORD', message: 'Current password is incorrect' } });
+    await request(app).post('/api/auth/login').send({ email: TEST_ADMIN.email, password: TEST_ADMIN.password }).expect(200);
+  });
+
+  it('422 for a short, too long, missing or unchanged new password', async () => {
+    const { agent } = buildTestApp();
+    const api = await agent();
+    await api.post('/api/auth/change-password').send(body({ newPassword: 'short' })).expect(422);
+    await api.post('/api/auth/change-password').send(body({ newPassword: 'x'.repeat(201) })).expect(422);
+    await api.post('/api/auth/change-password').send({ currentPassword: TEST_ADMIN.password }).expect(422);
+    const same = await api.post('/api/auth/change-password').send(body({ newPassword: TEST_ADMIN.password })).expect(422);
+    expect(same.body.error.details[0].path).toBe('body.newPassword');
+  });
+
+  it('works for a trip_assigner with a mobile bearer token and never echoes passwords', async () => {
+    const { app } = buildTestApp();
+    const login = await request(app).post('/api/auth/login').set('X-Client', 'mobile').send({ email: TEST_ASSIGNER.email, password: TEST_ASSIGNER.password }).expect(200);
+    const res = await request(app)
+      .post('/api/auth/change-password').set('Authorization', `Bearer ${login.body.token as string}`)
+      .send({ currentPassword: TEST_ASSIGNER.password, newPassword: 'assigner-new-pass' }).expect(204);
+    expect(res.text).toBe('');
+    await request(app).post('/api/auth/login').set('X-Client', 'mobile').send({ email: TEST_ASSIGNER.email, password: 'assigner-new-pass' }).expect(200);
   });
 });

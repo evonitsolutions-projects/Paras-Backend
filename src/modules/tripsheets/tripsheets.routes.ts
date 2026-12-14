@@ -3,7 +3,7 @@ import type { Container } from '../../container.js';
 import { asyncHandler, idParams } from '../../core/http.js';
 import { validate } from '../../core/validate.js';
 import { createTripsheetsController } from './tripsheets.controller.js';
-import { assignSchema, rangeQuery, tripPagination, vehicleParams } from './tripsheets.schema.js';
+import { assignSchema, tripPagination, tripsQuery, tripUpdateSchema, vehicleParams, rangeQuery } from './tripsheets.schema.js';
 
 /** Mounted at /api/tripsheets behind requireAuth by app.ts. */
 export function tripsheetsRoutes(c: Container): Router {
@@ -11,6 +11,10 @@ export function tripsheetsRoutes(c: Container): Router {
   const ctl = createTripsheetsController(c);
   r.get('/', validate({ query: tripPagination.schema }), asyncHandler(ctl.list));
   r.post('/', validate({ body: assignSchema }), asyncHandler(ctl.assign));
+  /** Mobile trip review: trips grouped by vehicle + assigned date (default last 7 days, max 31). */
+  r.get('/trips', validate({ query: tripsQuery }), asyncHandler(ctl.trips));
+  /** Edit the shared fields of one trip (all rows of vehicleId + assignedDate) in one transaction. */
+  r.put('/trip', validate({ body: tripUpdateSchema }), asyncHandler(ctl.updateTrip));
   r.get('/vehicles', asyncHandler(ctl.vehicleTotals));
   r.get('/unassigned', asyncHandler(ctl.unassigned));
   r.get('/vehicle/:vehicleId', validate({ params: vehicleParams, query: rangeQuery }), asyncHandler(ctl.byVehicle));

@@ -14,7 +14,8 @@
     "lint": "eslint .",
     "test": "vitest",
     "test:int": "RUN_DB_TESTS=1 vitest --run _test_/integration",
-    "db:hash-admin": "tsx migrations/scripts/hash-admin.ts"
+    "db:hash-admin": "tsx migrations/scripts/hash-admin.ts",
+    "db:create-user": "tsx migrations/scripts/create-user.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

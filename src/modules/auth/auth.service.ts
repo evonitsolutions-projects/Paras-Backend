@@ -2,13 +2,24 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import type { Logger } from '../../config/logger.js';
 import type { TokenService } from '../../core/auth.js';
-import { UnauthorizedError } from '../../core/errors.js';
+import { AppError, ForbiddenError, UnauthorizedError } from '../../core/errors.js';
+import { isRole } from '../../core/roles.js';
 import type { AdminRepository } from './auth.repository.js';
 import type { AdminRecord, PublicUser } from './auth.types.js';
 
+export interface LoginOptions {
+  /** Login from the mobile app (`X-Client: mobile`): only `trip_assigner` users are let in. */
+  mobile?: boolean;
+}
+
 export interface AuthService {
-  login(email: string, password: string): Promise<{ user: PublicUser; token: string }>;
+  login(email: string, password: string, opts?: LoginOptions): Promise<{ user: PublicUser; token: string }>;
   me(id: number): Promise<PublicUser>;
+  /**
+   * Verifies the current password, then stores a bcrypt hash of the new one. A wrong current password is
+   * 400 INVALID_CURRENT_PASSWORD (not 401, so clients do not mistake it for an expired session).
+   */
+  changePassword(id: number, currentPassword: string, newPassword: string): Promise<void>;
 }
 
 export interface AuthServiceDeps {
@@ -22,7 +33,11 @@ const BCRYPT_RE = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 
 export const isBcryptHash = (value: string): boolean => BCRYPT_RE.test(value);
 
-const toPublic = (a: AdminRecord): PublicUser => ({ id: a.id, email: a.email, username: a.email });
+/** An unknown `admin.role` value gets no access at all (403), never a default. */
+function toPublic(a: AdminRecord): PublicUser {
+  if (!isRole(a.role)) throw new ForbiddenError('Your account has no valid role. Contact the administrator.');
+  return { id: a.id, email: a.email, username: a.email, role: a.role };
+}
 
 function plaintextEquals(a: string, b: string): boolean {
   const ha = crypto.createHash('sha256').update(a).digest();
@@ -31,6 +46,8 @@ function plaintextEquals(a: string, b: string): boolean {
 }
 
 const invalid = () => new UnauthorizedError('Invalid email or password', 'INVALID_CREDENTIALS');
+const wrongCurrent = () => new AppError(400, 'INVALID_CURRENT_PASSWORD', 'Current password is incorrect');
+const mobileNotAllowed = () => new ForbiddenError('This app is only for trip sheet assigners.', 'ROLE_NOT_ALLOWED');
 
 export function createAuthService(deps: AuthServiceDeps): AuthService {
   // Compared against when the email is unknown, so both failure paths cost one bcrypt compare.
@@ -51,7 +68,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
   }
 
   return {
-    async login(email, password) {
+    async login(email, password, opts = {}) {
       const admin = await deps.admin.findByEmail(email);
       if (!admin) {
         await bcrypt.compare(password, dummyHash);
@@ -63,12 +80,24 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
         if (!plaintextEquals(password, admin.password)) throw invalid();
         await upgradeLegacy(admin, password);
       }
-      return { user: toPublic(admin), token: deps.tokens.sign({ id: admin.id, email: admin.email }) };
+      // Role checks only after the password is verified, so they never reveal whether an account exists.
+      const user = toPublic(admin);
+      if (opts.mobile && user.role !== 'trip_assigner') throw mobileNotAllowed();
+      return { user, token: deps.tokens.sign({ id: user.id, email: user.email, role: user.role }) };
     },
     async me(id) {
       const admin = await deps.admin.findById(id);
       if (!admin) throw new UnauthorizedError('Session user no longer exists');
       return toPublic(admin);
+    },
+    async changePassword(id, currentPassword, newPassword) {
+      const admin = await deps.admin.findById(id);
+      if (!admin) throw new UnauthorizedError('Session user no longer exists');
+      const valid = isBcryptHash(admin.password)
+        ? await bcrypt.compare(currentPassword, admin.password)
+        : plaintextEquals(currentPassword, admin.password);
+      if (!valid) throw wrongCurrent();
+      await deps.admin.updatePassword(id, await bcrypt.hash(newPassword, deps.bcryptRounds));
     },
   };
 }

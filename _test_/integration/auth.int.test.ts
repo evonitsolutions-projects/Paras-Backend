@@ -8,7 +8,7 @@ import { createMySqlAdminRepository } from '../../src/modules/auth/auth.reposito
 import { createAuthService, isBcryptHash } from '../../src/modules/auth/auth.service.js';
 import { createIntegrationDb, RUN_DB_TESTS } from '../helpers/db.js';
 
-// Requires migrations/001_hash_admin.sql to be applied (admin.password VARCHAR(255)).
+// Requires migrations 001 (admin.password VARCHAR(255)) and 003 (admin.role) to be applied.
 describe.skipIf(!RUN_DB_TESTS)('admin repository + auth service (MySQL)', () => {
   let db: Db;
   const email = `int-${crypto.randomUUID()}@example.test`;
@@ -26,7 +26,7 @@ describe.skipIf(!RUN_DB_TESTS)('admin repository + auth service (MySQL)', () => 
 
   it('finds the admin by email and id', async () => {
     const repo = createMySqlAdminRepository(db);
-    expect(await repo.findByEmail(email)).toEqual({ id, email, password: 'plain-pass' });
+    expect(await repo.findByEmail(email)).toEqual({ id, email, password: 'plain-pass', role: 'admin' });
     expect(await repo.findById(id)).toMatchObject({ id, email });
     expect(await repo.findByEmail("' OR 1=1 -- ")).toBeNull();
   });
@@ -43,5 +43,12 @@ describe.skipIf(!RUN_DB_TESTS)('admin repository + auth service (MySQL)', () => 
     const stored = (await repo.findById(id))!.password;
     expect(isBcryptHash(stored)).toBe(true);
     expect(await bcrypt.compare('plain-pass', stored)).toBe(true);
+  });
+
+  it('reads the role column (defaults to admin, trip_assigner round-trips)', async () => {
+    const repo = createMySqlAdminRepository(db);
+    expect((await repo.findById(id))!.role).toBe('admin');
+    await db.exec("UPDATE admin SET role = 'trip_assigner' WHERE id = ?", [id]);
+    expect((await repo.findByEmail(email))!.role).toBe('trip_assigner');
   });
 });

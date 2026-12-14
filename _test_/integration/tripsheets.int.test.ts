@@ -46,4 +46,35 @@ describe.skipIf(!RUN_DB_TESTS)('tripsheets repository (MySQL)', () => {
     expect(await trips.cancel(rows[0]!.id)).toBeNull();
     expect(await trips.vehicleExists(vehicleId)).toBe(true);
   });
+
+  it('tripsInRange lists rows with vehicle no + parcel; updateTrip edits only that vehicle+date in one go; 0 when none', async () => {
+    const trips = createMySqlTripsheetsRepository(db);
+    const parcels = parcelsRepo(db);
+    const a = await parcels.insert(parcelWrite(name));
+    const b = await parcels.insert(parcelWrite(name));
+    const c = await parcels.insert(parcelWrite(name));
+    await trips.assign({ ...assignInput([a, b]), assignedDate: '2031-02-10' });
+    await trips.assign({ ...assignInput([c]), assignedDate: '2031-02-11' });
+
+    const rows = await trips.tripsInRange('2031-02-10', '2031-02-10');
+    const mine = rows.filter((r) => r.vehicleId === vehicleId);
+    expect(mine.map((r) => r.parcelId)).toEqual([a, b]);
+    expect(mine[0]).toMatchObject({ vehicleNo: name, driverName: 'DRV', diesel: 2500, assignedDate: '2031-02-10', parcel: { id: a } });
+
+    const n = await trips.updateTrip({
+      vehicleId, assignedDate: '2031-02-10', driverName: 'EDITED', hamali1: 'X', hamali2: 'Y', diesel: 3100.5, toll: 40, hamaliCharge: 700,
+    });
+    expect(n).toBe(2);
+    const after = (await trips.tripsInRange('2031-02-10', '2031-02-11')).filter((r) => r.vehicleId === vehicleId);
+    expect(after.filter((r) => r.assignedDate === '2031-02-10').every((r) => r.driverName === 'EDITED' && r.diesel === 3100.5 && r.toll === 40 && r.hamaliCharge === 700 && r.hamali1 === 'X')).toBe(true);
+    expect(after.find((r) => r.assignedDate === '2031-02-11')).toMatchObject({ driverName: 'DRV', diesel: 2500 });
+    expect(await trips.updateTrip({ vehicleId, assignedDate: '2031-03-01', driverName: 'Z', hamali1: '', hamali2: '', diesel: 1, toll: 0, hamaliCharge: 1 })).toBe(0);
+
+    // removing one parcel (cancel) leaves the rest of the trip and frees the parcel
+    const toRemove = after.find((r) => r.parcelId === a)!;
+    expect(await trips.cancel(toRemove.id)).toBe(a);
+    const left = (await trips.tripsInRange('2031-02-10', '2031-02-10')).filter((r) => r.vehicleId === vehicleId);
+    expect(left.map((r) => r.parcelId)).toEqual([b]);
+    expect((await parcels.findById(a))!.parcelStatus).toBe(1);
+  });
 });

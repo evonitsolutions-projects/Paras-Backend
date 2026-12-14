@@ -30,8 +30,8 @@ export class UnauthorizedError extends AppError {
 }
 
 export class ForbiddenError extends AppError {
-  constructor(message = 'Forbidden') {
-    super(403, 'FORBIDDEN', message);
+  constructor(message = 'Forbidden', code = 'FORBIDDEN') {
+    super(403, code, message);
   }
 }
 

@@ -109,4 +109,74 @@ describe('/api/tripsheets', () => {
     await api.get('/api/tripsheets?limit=101').expect(422);
     await api.get('/api/tripsheets?sort=id;DROP').expect(422);
   });
+
+  describe('trips (mobile review / edit)', () => {
+    const iso = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+    it('GET /trips groups rows by vehicle + date with numeric fields and parcel lines', async () => {
+      const { api } = await setup();
+      await api.post('/api/tripsheets').send(assign({ assignedDate: iso(-1) })).expect(201);
+      await api.post('/api/tripsheets').send(assign({ vehicleId: 2, parcelIds: [3], assignedDate: iso(0), driverName: 'RAVI' })).expect(201);
+      const res = await api.get('/api/tripsheets/trips').expect(200);
+      expect(res.body.from).toBe(iso(-6));
+      expect(res.body.to).toBe(iso(0));
+      expect(res.body.trips).toHaveLength(2);
+      expect(res.body.trips[0]).toMatchObject({ vehicleId: 2, vehicleNo: 'KA02', assignedDate: iso(0), driverName: 'RAVI' });
+      expect(res.body.trips[1]).toEqual({
+        vehicleId: 1, vehicleNo: 'KA01', assignedDate: iso(-1), driverName: 'UMESH', hamali1: 'N', hamali2: '', diesel: 2500, toll: 290,
+        hamaliCharge: 2700, totalPackages: 8, totalAmount: 370,
+        parcels: [
+          { tripsheetId: 1, lrNo: 1, date: '2024-04-01', consignor: 'SHREE ARYAN SAREES', consignee: 'NAVIN', fromCity: 'Belgaum', toCity: 'ITAGI CROSS',
+            material: 'DAG,,', packages: 5, total: 220, amtPaid: 0, amtPending: 220, statusOfAmount: 1 },
+          expect.objectContaining({ tripsheetId: 2, lrNo: 2, total: 150, packages: 3 }),
+        ],
+      });
+    });
+
+    it('GET /trips honours from/to, excludes other dates, and limits the range to 31 days', async () => {
+      const { api } = await setup();
+      await api.post('/api/tripsheets').send(assign({ assignedDate: '2024-05-01' })).expect(201);
+      const hit = await api.get('/api/tripsheets/trips?from=2024-05-01&to=2024-05-31').expect(200);
+      expect(hit.body.trips).toHaveLength(1);
+      const miss = await api.get('/api/tripsheets/trips?from=2024-05-02&to=2024-05-31').expect(200);
+      expect(miss.body.trips).toEqual([]);
+      await api.get('/api/tripsheets/trips?from=2024-05-01&to=2024-06-01').expect(422);
+      await api.get('/api/tripsheets/trips?from=2024-05-02&to=2024-05-01').expect(422);
+      await api.get('/api/tripsheets/trips?from=nope').expect(422);
+      const empty = await api.get('/api/tripsheets/trips?from=&to=').expect(200);
+      expect(empty.body.trips).toEqual([]);
+    });
+
+    it('PUT /trip updates every row of that vehicle + date only, and returns the trip', async () => {
+      const { api, db } = await setup();
+      await api.post('/api/tripsheets').send(assign()).expect(201);
+      await api.post('/api/tripsheets').send(assign({ vehicleId: 2, parcelIds: [3] })).expect(201);
+      const body = { vehicleId: 1, assignedDate: '2024-05-01', driverName: 'NEW DRV', hamali1: 'A', hamali2: 'B', diesel: 3000, toll: 100, hamaliCharge: 900 };
+      const res = await api.put('/api/tripsheets/trip').send(body).expect(200);
+      expect(res.body).toMatchObject({ vehicleId: 1, driverName: 'NEW DRV', hamali1: 'A', hamali2: 'B', diesel: 3000, toll: 100, hamaliCharge: 900 });
+      expect(res.body.parcels).toHaveLength(2);
+      expect(db.trips.filter((t) => t.vehicleId === 1).every((t) => t.driverName === 'NEW DRV' && t.diesel === 3000)).toBe(true);
+      expect(db.trips.find((t) => t.vehicleId === 2)).toMatchObject({ driverName: 'UMESH', diesel: 2500 });
+    });
+
+    it('PUT /trip 404s with no rows and validates like assign', async () => {
+      const { api } = await setup();
+      const body = { vehicleId: 1, assignedDate: '2024-05-01', driverName: 'D', hamali1: '', hamali2: '', diesel: 1, toll: 0, hamaliCharge: 1 };
+      await api.put('/api/tripsheets/trip').send(body).expect(404);
+      await api.put('/api/tripsheets/trip').send({ ...body, driverName: '' }).expect(422);
+      await api.put('/api/tripsheets/trip').send({ ...body, driverName: 'x'.repeat(31) }).expect(422);
+      await api.put('/api/tripsheets/trip').send({ ...body, diesel: -1 }).expect(422);
+      await api.put('/api/tripsheets/trip').send({ ...body, diesel: 'x' }).expect(422);
+      await api.put('/api/tripsheets/trip').send({ ...body, assignedDate: '01-05-2024' }).expect(422);
+    });
+
+    it('removing a parcel from a trip is DELETE /:id and the trip keeps its other parcels', async () => {
+      const { api, db } = await setup();
+      await api.post('/api/tripsheets').send(assign()).expect(201);
+      await api.delete('/api/tripsheets/1').expect(200);
+      const res = await api.get('/api/tripsheets/trips?from=2024-05-01&to=2024-05-01').expect(200);
+      expect(res.body.trips[0].parcels.map((p: { lrNo: number }) => p.lrNo)).toEqual([2]);
+      expect(db.parcels[0]!.parcelStatus).toBe(1);
+    });
+  });
 });

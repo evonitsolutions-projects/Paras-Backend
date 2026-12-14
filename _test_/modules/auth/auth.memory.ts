@@ -1,9 +1,11 @@
 import type { AdminRepository } from '../../../src/modules/auth/auth.repository.js';
 import type { AdminRecord } from '../../../src/modules/auth/auth.types.js';
 
-/** Hand-written in-memory AdminRepository (mirrors the `admin` table). */
-export function createMemoryAdminRepository(seed: AdminRecord[] = []): AdminRepository & { rows: AdminRecord[] } {
-  const rows = seed.map((r) => ({ ...r }));
+/** Hand-written in-memory AdminRepository (mirrors the `admin` table). `role` defaults to 'admin' like the column. */
+export function createMemoryAdminRepository(
+  seed: Array<Omit<AdminRecord, 'role'> & { role?: string }> = [],
+): AdminRepository & { rows: AdminRecord[] } {
+  const rows: AdminRecord[] = seed.map((r) => ({ ...r, role: r.role ?? 'admin' }));
   return {
     rows,
     async findByEmail(email) {

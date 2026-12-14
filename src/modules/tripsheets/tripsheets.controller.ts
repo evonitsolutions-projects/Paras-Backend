@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import type { Container } from '../../container.js';
 import { created, ok } from '../../core/http.js';
-import type { AssignBody, RangeQuery, TripListQuery } from './tripsheets.schema.js';
+import type { AssignBody, RangeQuery, TripListQuery, TripUpdateBody } from './tripsheets.schema.js';
 
 export function createTripsheetsController(c: Container) {
   return {
@@ -18,6 +18,13 @@ export function createTripsheetsController(c: Container) {
       const { vehicleId } = req.params as unknown as { vehicleId: number };
       const { from, to } = req.query as RangeQuery;
       ok(res, await c.services.tripsheets.byVehicle(vehicleId, from, to));
+    },
+    async trips(req: Request, res: Response) {
+      const { from, to } = req.query as RangeQuery;
+      ok(res, await c.services.tripsheets.trips(from, to));
+    },
+    async updateTrip(req: Request, res: Response) {
+      ok(res, await c.services.tripsheets.updateTrip(req.body as TripUpdateBody));
     },
     async assign(req: Request, res: Response) {
       created(res, await c.services.tripsheets.assign(req.body as AssignBody));

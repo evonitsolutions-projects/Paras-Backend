@@ -57,3 +57,54 @@ export interface VehicleTripRow {
 export interface TripWithParcel extends Tripsheet {
   parcel: Parcel;
 }
+
+/** What the trip edit form submits: identifies the trip by (vehicleId, assignedDate) and replaces its shared fields. */
+export interface TripUpdateInput {
+  vehicleId: number;
+  assignedDate: string;
+  driverName: string;
+  hamali1: string;
+  hamali2: string;
+  diesel: number;
+  toll: number;
+  hamaliCharge: number;
+}
+
+/** A tripsheet row joined with its parcel and vehicle number (repository output for the grouped trips list). */
+export interface TripRowWithVehicle extends TripWithParcel {
+  vehicleNo: string;
+}
+
+/** One parcel (LR) on a trip. */
+export interface TripParcel {
+  /** add_tripsheet.id: what DELETE /tripsheets/:id takes to remove the parcel from the trip. */
+  tripsheetId: number;
+  lrNo: number;
+  date: string;
+  consignor: string;
+  consignee: string;
+  fromCity: string;
+  toCity: string;
+  material: string;
+  packages: number;
+  total: number;
+  amtPaid: number;
+  amtPending: number;
+  statusOfAmount: number;
+}
+
+/** A trip = all add_tripsheet rows of one vehicle on one assigned date. */
+export interface Trip {
+  vehicleId: number;
+  vehicleNo: string;
+  assignedDate: string;
+  driverName: string;
+  hamali1: string;
+  hamali2: string;
+  diesel: number;
+  toll: number;
+  hamaliCharge: number;
+  totalPackages: number;
+  totalAmount: number;
+  parcels: TripParcel[];
+}

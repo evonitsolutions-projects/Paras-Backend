@@ -38,3 +38,12 @@ export const TRIP_SORT_COLUMNS = {
 export type TripSortKey = keyof typeof TRIP_SORT_COLUMNS;
 export const tripPagination = createPagination({ columns: TRIP_SORT_COLUMNS, defaultSort: 'id', defaultDir: 'desc' });
 export type TripListQuery = PageQuery<TripSortKey>;
+
+/** GET /tripsheets/trips: from/to optional (default last 7 days ending today); max span 31 days is checked in the service. */
+export const tripsQuery = rangeQuery;
+
+/** PUT /tripsheets/trip: the same field rules as assignSchema; (vehicleId, assignedDate) picks the trip. */
+export const tripUpdateSchema = assignSchema.pick({
+  vehicleId: true, assignedDate: true, driverName: true, hamali1: true, hamali2: true, diesel: true, toll: true, hamaliCharge: true,
+});
+export type TripUpdateBody = z.infer<typeof tripUpdateSchema>;

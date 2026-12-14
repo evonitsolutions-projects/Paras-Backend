@@ -20,6 +20,21 @@ export function createMemoryTripsheetsRepository(db: MemoryDb = createMemoryDb()
           return parcel ? [{ ...t, parcel: { ...parcel } }] : [];
         });
     },
+    async tripsInRange(from, to) {
+      return db.trips
+        .filter((t) => t.assignedDate >= from && t.assignedDate <= to)
+        .sort((a, b) => (a.assignedDate < b.assignedDate ? 1 : a.assignedDate > b.assignedDate ? -1 : a.vehicleId - b.vehicleId || a.id - b.id))
+        .flatMap((t) => {
+          const parcel = db.parcels.find((p) => p.id === t.parcelId);
+          const vehicle = db.vehicles.find((v) => v.id === t.vehicleId);
+          return parcel ? [{ ...t, vehicleNo: vehicle?.vehicleNo ?? '', parcel: { ...parcel } }] : [];
+        });
+    },
+    async updateTrip(i) {
+      const rows = db.trips.filter((t) => t.vehicleId === i.vehicleId && t.assignedDate === i.assignedDate);
+      for (const t of rows) Object.assign(t, { driverName: i.driverName, hamali1: i.hamali1, hamali2: i.hamali2, diesel: i.diesel, toll: i.toll, hamaliCharge: i.hamaliCharge });
+      return rows.length;
+    },
     async unassignedParcels() {
       return db.parcels.filter((p) => p.parcelStatus === 1).sort((a, b) => b.id - a.id).map((p) => ({ ...p }));
     },

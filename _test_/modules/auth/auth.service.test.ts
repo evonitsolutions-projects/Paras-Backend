@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { describe, expect, it } from 'vitest';
-import { UnauthorizedError } from '../../../src/core/errors.js';
+import { ForbiddenError, UnauthorizedError } from '../../../src/core/errors.js';
 import { createAuthService, isBcryptHash } from '../../../src/modules/auth/auth.service.js';
 import { createTokenService } from '../../../src/core/auth.js';
 import { pino } from 'pino';
@@ -9,8 +9,8 @@ import { createMemoryAdminRepository } from './auth.memory.js';
 const tokens = createTokenService({ secret: 'k'.repeat(48), expiresIn: '1h' });
 const logger = pino({ level: 'silent' });
 
-function setup(password: string) {
-  const admin = createMemoryAdminRepository([{ id: 1, email: 'admin@example.test', password }]);
+function setup(password: string, role?: string) {
+  const admin = createMemoryAdminRepository([{ id: 1, email: 'admin@example.test', password, ...(role ? { role } : {}) }]);
   const service = createAuthService({ admin, tokens, logger, bcryptRounds: 4 });
   return { admin, service };
 }
@@ -19,8 +19,8 @@ describe('auth service', () => {
   it('logs in with a bcrypt-hashed password and returns a public user + token', async () => {
     const { service } = setup(bcrypt.hashSync('test-password', 4));
     const result = await service.login('admin@example.test', 'test-password');
-    expect(result.user).toEqual({ id: 1, email: 'admin@example.test', username: 'admin@example.test' });
-    expect(tokens.verify(result.token)).toEqual({ id: 1, email: 'admin@example.test' });
+    expect(result.user).toEqual({ id: 1, email: 'admin@example.test', username: 'admin@example.test', role: 'admin' });
+    expect(tokens.verify(result.token)).toEqual({ id: 1, email: 'admin@example.test', role: 'admin' });
     expect(JSON.stringify(result)).not.toContain('password');
   });
 
@@ -57,7 +57,7 @@ describe('auth service', () => {
 
   it('me returns the current admin or 401 when it no longer exists', async () => {
     const { service } = setup(bcrypt.hashSync('x', 4));
-    await expect(service.me(1)).resolves.toEqual({ id: 1, email: 'admin@example.test', username: 'admin@example.test' });
+    await expect(service.me(1)).resolves.toEqual({ id: 1, email: 'admin@example.test', username: 'admin@example.test', role: 'admin' });
     await expect(service.me(99)).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
@@ -66,5 +66,71 @@ describe('auth service', () => {
     expect(isBcryptHash('$2y$10$' + 'a'.repeat(53))).toBe(true);
     expect(isBcryptHash('test-password')).toBe(false);
     expect(isBcryptHash('$2b$10$short')).toBe(false);
+  });
+
+  it('carries the trip_assigner role in the user and the token', async () => {
+    const { service } = setup(bcrypt.hashSync('pw', 4), 'trip_assigner');
+    const r = await service.login('admin@example.test', 'pw');
+    expect(r.user.role).toBe('trip_assigner');
+    expect(tokens.verify(r.token).role).toBe('trip_assigner');
+    await expect(service.me(1)).resolves.toMatchObject({ role: 'trip_assigner' });
+  });
+
+  describe('mobile client login', () => {
+    it('allows a trip_assigner', async () => {
+      const { service } = setup(bcrypt.hashSync('pw', 4), 'trip_assigner');
+      await expect(service.login('admin@example.test', 'pw', { mobile: true })).resolves.toMatchObject({ user: { role: 'trip_assigner' } });
+    });
+
+    it('refuses an admin with 403 ROLE_NOT_ALLOWED (after the password check)', async () => {
+      const { service } = setup(bcrypt.hashSync('pw', 4));
+      const p = service.login('admin@example.test', 'pw', { mobile: true });
+      await expect(p).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(p).rejects.toMatchObject({ status: 403, code: 'ROLE_NOT_ALLOWED', message: 'This app is only for trip sheet assigners.' });
+    });
+
+    it('wrong credentials stay 401 INVALID_CREDENTIALS even for a non-assigner', async () => {
+      const { service } = setup(bcrypt.hashSync('pw', 4));
+      await expect(service.login('admin@example.test', 'bad', { mobile: true })).rejects.toMatchObject({ status: 401, code: 'INVALID_CREDENTIALS' });
+      await expect(service.login('ghost@example.test', 'pw', { mobile: true })).rejects.toMatchObject({ status: 401, code: 'INVALID_CREDENTIALS' });
+    });
+  });
+
+  it('refuses a stored role it does not know (403, no token)', async () => {
+    const { service } = setup(bcrypt.hashSync('pw', 4), 'superuser');
+    await expect(service.login('admin@example.test', 'pw')).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+    await expect(service.me(1)).rejects.toMatchObject({ status: 403 });
+  });
+
+  describe('changePassword', () => {
+    it('stores a bcrypt hash of the new password when the current one is right', async () => {
+      const { admin, service } = setup(bcrypt.hashSync('old-password', 4));
+      await service.changePassword(1, 'old-password', 'brand-new-pass');
+      expect(bcrypt.compareSync('brand-new-pass', admin.rows[0]!.password)).toBe(true);
+      await expect(service.login('admin@example.test', 'old-password')).rejects.toBeInstanceOf(UnauthorizedError);
+      await expect(service.login('admin@example.test', 'brand-new-pass')).resolves.toMatchObject({ user: { id: 1 } });
+    });
+
+    it('rejects a wrong current password with 400 INVALID_CURRENT_PASSWORD and changes nothing', async () => {
+      const hash = bcrypt.hashSync('old-password', 4);
+      const { admin, service } = setup(hash);
+      await expect(service.changePassword(1, 'nope', 'brand-new-pass')).rejects.toMatchObject({
+        status: 400, code: 'INVALID_CURRENT_PASSWORD', message: 'Current password is incorrect',
+      });
+      expect(admin.rows[0]!.password).toBe(hash);
+    });
+
+    it('verifies a legacy plaintext current password and then stores a hash', async () => {
+      const { admin, service } = setup('plain-old');
+      await expect(service.changePassword(1, 'wrong', 'brand-new-pass')).rejects.toMatchObject({ code: 'INVALID_CURRENT_PASSWORD' });
+      expect(admin.rows[0]!.password).toBe('plain-old');
+      await service.changePassword(1, 'plain-old', 'brand-new-pass');
+      expect(isBcryptHash(admin.rows[0]!.password)).toBe(true);
+    });
+
+    it('401 when the session user no longer exists', async () => {
+      const { service } = setup(bcrypt.hashSync('x', 4));
+      await expect(service.changePassword(99, 'x', 'brand-new-pass')).rejects.toBeInstanceOf(UnauthorizedError);
+    });
   });
 });

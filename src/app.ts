@@ -4,6 +4,7 @@ import express, { Router, type Express } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import type { Container } from './container.js';
+import { authorizeRole } from './core/access.js';
 import { errorHandler, notFound } from './core/middleware.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
@@ -62,8 +63,10 @@ export function createApp(c: Container): Express {
   // Public routes.
   api.use('/health', healthRoutes(c));
   api.use('/auth', authRoutes(c));
-  // Everything below requires a session cookie.
+  // Everything below requires a session (cookie or bearer), then a role that may use the route:
+  // admins have full access, trip_assigners only the mobile-app routes (core/access.ts).
   api.use(c.requireAuth);
+  api.use(authorizeRole);
   for (const m of MODULE_MOUNTS) api.use(`/${m.path}`, m.routes(c));
 
   app.use('/api', api);

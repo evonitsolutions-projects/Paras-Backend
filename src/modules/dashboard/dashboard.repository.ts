@@ -1,10 +1,14 @@
 import type { Db } from '../../core/db.js';
-import type { DashboardCounts, ExpiryRow } from './dashboard.types.js';
+import type { DashboardCounts, ExpiryRow, TodayStats } from './dashboard.types.js';
 
 export interface DashboardRepository {
   counts(): Promise<DashboardCounts>;
   expiry(): Promise<ExpiryRow[]>;
+  /** Trip/LR numbers for one assigned_date (YYYY-MM-DD) plus the all-time unassigned parcel count. */
+  today(date: string): Promise<TodayStats>;
 }
+
+interface TodayRow { trips: number | string | null; loaded: number | string | null; waiting: number | string | null }
 
 interface CountRow { parcels: number; staff: number; vehicles: number; customers: number }
 interface ExpiryDbRow {
@@ -58,6 +62,17 @@ export function createMySqlDashboardRepository(db: Db): DashboardRepository {
         pucEx: date(r.puc_ex),
         puc: text(r.upload_puc),
       }));
+    },
+    async today(date) {
+      // parcel_status is varchar(3): compare with the string '1' like tripsheets.repository does (no implicit numeric cast).
+      const rows = await db.query<TodayRow>(
+        `SELECT (SELECT COUNT(DISTINCT fk_vehicle_id) FROM add_tripsheet WHERE assigned_date = ?) AS trips,
+                (SELECT COUNT(*) FROM add_tripsheet WHERE assigned_date = ?) AS loaded,
+                (SELECT COUNT(*) FROM parcel WHERE parcel_status = '1') AS waiting`,
+        [date, date],
+      );
+      const r = rows[0];
+      return { tripsToday: Number(r?.trips ?? 0), lrLoaded: Number(r?.loaded ?? 0), lrWaiting: Number(r?.waiting ?? 0) };
     },
   };
 }

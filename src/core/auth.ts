@@ -1,11 +1,13 @@
 import type { CookieOptions, RequestHandler } from 'express';
 import jwt from 'jsonwebtoken';
 import { UnauthorizedError } from './errors.js';
+import { DEFAULT_ROLE, isRole, type Role } from './roles.js';
 
 /** Identity carried in the JWT and exposed as `req.user` on authenticated routes. */
 export interface AuthUser {
   id: number;
   email: string;
+  role: Role;
 }
 
 declare global {
@@ -39,7 +41,7 @@ export function createTokenService(opts: { secret: string; expiresIn: string }):
   return {
     expiresInMs,
     sign: (user) =>
-      jwt.sign({ email: user.email }, opts.secret, {
+      jwt.sign({ email: user.email, role: user.role }, opts.secret, {
         algorithm: 'HS256',
         subject: String(user.id),
         expiresIn: Math.floor(expiresInMs / 1000),
@@ -50,7 +52,10 @@ export function createTokenService(opts: { secret: string; expiresIn: string }):
         if (typeof payload === 'string' || typeof payload.email !== 'string') throw new Error('bad payload');
         const id = Number(payload.sub);
         if (!Number.isSafeInteger(id) || id <= 0) throw new Error('bad subject');
-        return { id, email: payload.email };
+        // Tokens signed before roles existed have no `role` claim: every such user was an admin.
+        const role: unknown = 'role' in payload ? payload.role : DEFAULT_ROLE;
+        if (!isRole(role)) throw new Error('bad role');
+        return { id, email: payload.email, role };
       } catch {
         throw new UnauthorizedError('Session expired or invalid');
       }
@@ -69,11 +74,22 @@ export function authCookieOptions(opts: { secure: boolean; maxAgeMs?: number }):
   };
 }
 
-/** Rejects with 401 unless the request carries a valid session cookie; sets `req.user`. */
+/** Token from `Authorization: Bearer <jwt>`; undefined when absent or malformed. */
+function bearerToken(header: string | undefined): string | undefined {
+  if (!header) return undefined;
+  const m = /^Bearer ([^\s]+)$/.exec(header);
+  return m?.[1];
+}
+
+/**
+ * Rejects with 401 unless the request carries a valid session token; sets `req.user`.
+ * Source: the `prl_token` cookie (web) or, if no cookie is present, `Authorization: Bearer <jwt>` (mobile).
+ */
 export function requireAuth(tokens: TokenService): RequestHandler {
   return (req, _res, next) => {
-    const token: unknown = req.cookies?.[AUTH_COOKIE];
-    if (typeof token !== 'string' || !token) return next(new UnauthorizedError());
+    const cookie: unknown = req.cookies?.[AUTH_COOKIE];
+    const token = typeof cookie === 'string' && cookie ? cookie : bearerToken(req.headers.authorization);
+    if (!token) return next(new UnauthorizedError());
     try {
       req.user = tokens.verify(token);
       next();

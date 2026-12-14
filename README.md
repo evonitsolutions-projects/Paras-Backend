@@ -14,6 +14,7 @@ cp .env.example .env          # then set JWT_SECRET (and DB_* for your MySQL)
 # apply 001 (widens admin.password for bcrypt), then hash existing plaintext passwords once:
 mysql -uroot parasroadslines_db < migrations/001_hash_admin.sql
 mysql -uroot parasroadslines_db < migrations/002_group_members_and_parcel_widths.sql
+mysql -uroot parasroadslines_db < migrations/003_admin_role.sql   # admin.role; REQUIRED before deploying this version
 npm run db:hash-admin
 npm run dev                   # http://localhost:4000/api/health
 ```
@@ -24,7 +25,7 @@ npm run dev                   # http://localhost:4000/api/health
 docker compose up -d --build   # db (MySQL 8, host port 3307), phpMyAdmin :8082, api :4000
 ```
 
-The `db` container runs `migrations/000_schema.sql` (structure only), `001_hash_admin.sql` and `002_group_members_and_parcel_widths.sql` on first start.
+The `db` container runs `migrations/000_schema.sql` (structure only), `001_hash_admin.sql`, `002_group_members_and_parcel_widths.sql` and `003_admin_role.sql` on first start.
 To work with real data, import the full dump into it (phpMyAdmin, or
 `docker compose exec -T db mysql -uroot -prootpass parasroadslines_db < dump.sql`, then re-run 001).
 A schema-only DB has no admin: create one with
@@ -42,6 +43,7 @@ To run the API on the host against the compose DB, set `DB_PORT=3307` and `DB_PA
 | `npm test` | vitest (watch); `npm test -- --run` for a single run |
 | `npm run test:int` | repository integration tests against the MySQL in `.env` (`RUN_DB_TESTS=1`) |
 | `npm run db:hash-admin` | one-time bcrypt of plaintext `admin.password` values (idempotent) |
+| `npm run db:create-user -- --email <e> --role <admin\|trip_assigner>` | create a login user with a role; password from `NEW_USER_PASSWORD` or a hidden prompt (never argv), bcrypt-hashed; refuses an existing email |
 
 ## Environment variables
 
@@ -73,7 +75,10 @@ src/
                errors.ts    AppError + BadRequest/Unauthorized/Forbidden/NotFound/Conflict/PayloadTooLarge/Validation
                http.ts      asyncHandler, ok/created/noContent, idParams, parseId
                validate.ts  validate({ body, query, params }) zod middleware (replaces req.* with parsed data)
-               auth.ts      JWT TokenService, AUTH_COOKIE, authCookieOptions, requireAuth (sets req.user)
+               auth.ts      JWT TokenService, AUTH_COOKIE, authCookieOptions, requireAuth (sets req.user = { id, email, role })
+               roles.ts     ROLES ('admin' | 'trip_assigner'), roleSchema, isRole: the single list of roles
+               access.ts    authorizeRole + TRIP_ASSIGNER_ALLOWED (route allow-list per role)
+               dates.ts     localYmd: server-local YYYY-MM-DD
                upload.ts    createUpload (multer, ext+mime allow-list, size limit, random names), resolveUploadPath
                pagination.ts createPagination (allow-listed ORDER BY), pageResult -> { rows, total, page, limit }
                convert.ts   toNumber / toDbNumber for legacy varchar money columns
@@ -83,14 +88,15 @@ src/
   app.ts       createApp(container): helmet, cors, json, cookies, pino-http, /api/health, /api/auth, requireAuth, modules, 404, errors
   server.ts    dotenv -> env -> pool -> container -> listen; graceful shutdown
 _test_/        mirrors src; helpers/testApp.ts, helpers/db.ts; integration/*.int.test.ts (gated)
-migrations/    000_schema.sql (dump structure), 001_hash_admin.sql, 002_group_members_and_parcel_widths.sql, scripts/hash-admin.ts
+migrations/    000_schema.sql (dump structure), 001_hash_admin.sql, 002_group_members_and_parcel_widths.sql, 003_admin_role.sql,
+               scripts/hash-admin.ts, scripts/create-user.ts
 uploads/       runtime files (gitignored)
 ```
 
 ### API conventions
 
 - Base path `/api`. Public: `GET /api/health`, `POST /api/auth/login`, `POST /api/auth/logout`.
-  Everything else requires the `prl_token` httpOnly cookie (401 otherwise, including unknown `/api` paths).
+  Everything else requires the `prl_token` httpOnly cookie or `Authorization: Bearer <jwt>` (401 otherwise, including unknown `/api` paths).
 - Success bodies are the resource itself (no envelope). Lists that page return `{ rows, total, page, limit }`.
 - Errors: `{ "error": { "code", "message", "details?" } }`. Validation 422 (`details: [{ path: 'body.name', message }]`),
   auth 401, missing 404, duplicates 409, bad JSON 400, oversize upload 413, anything else opaque 500 (logged).
@@ -103,7 +109,46 @@ uploads/       runtime files (gitignored)
 | --- | --- | --- |
 | POST | /api/auth/login | `{ email, password }` (`username` accepted as alias) -> `{ user }` + cookie |
 | POST | /api/auth/logout | clears cookie, 204 |
-| GET | /api/auth/me | `{ user: { id, email, username } }` |
+| GET | /api/auth/me | `{ user: { id, email, username, role } }` |
+| POST | /api/auth/change-password | session, any role. `{ currentPassword, newPassword }` (new: 8-200 chars, different from current) -> 204. Wrong current -> **400** `INVALID_CURRENT_PASSWORD` "Current password is incorrect" (deliberately not 401, so clients do not treat it as an expired session); bad new password -> 422 |
+
+Mobile / native clients (no cookie jar): send `X-Client: mobile` on login to also get `{ user, token }`
+(the cookie is still set; without the header the body is unchanged), then send `Authorization: Bearer <token>`
+on every request. The cookie wins when both are present; malformed/invalid/expired bearer -> 401. Logout is
+cookie-only, so mobile clients just discard the token (it stays valid until `JWT_EXPIRES_IN`).
+
+### Roles and the trip assigner app
+
+`admin.role` (migration `003_admin_role.sql`, `VARCHAR(30) NOT NULL DEFAULT 'admin'`) holds `admin` or `trip_assigner`
+(list in `src/core/roles.ts`). **Apply 003 to a database before deploying this backend version**: login and `/auth/me`
+select `role` and fail with "Unknown column" without it. Existing rows become `admin`; the legacy PHP app is unaffected
+(it only runs `SELECT * FROM admin WHERE email = ? AND password = ?`). Create users with `npm run db:create-user`.
+
+- The JWT carries `role`; `req.user.role`. Tokens issued before roles existed (no `role` claim) count as `admin`;
+  a token with an unknown role is 401. `admin.role` values the API does not know are refused at login (403).
+- Login with `X-Client: mobile` (the trip assigner app) is allowed **only** for `trip_assigner`; any other role gets
+  `403 { error: { code: 'ROLE_NOT_ALLOWED', message: 'This app is only for trip sheet assigners.' } }`, no cookie,
+  no token. Wrong credentials stay 401 `INVALID_CREDENTIALS` (checked first). A `trip_assigner` may log in on the web too.
+- After `requireAuth`, `authorizeRole` (`src/core/access.ts`) leaves admins unrestricted and limits a `trip_assigner`
+  to exactly: `GET /api/auth/me`, `POST /api/auth/logout`, `POST /api/auth/change-password`, `GET /api/dashboard/today`,
+  `GET /api/tripsheets/unassigned`, `GET /api/vehicles/available`, `POST /api/tripsheets`, `GET /api/tripsheets/trips`,
+  `PUT /api/tripsheets/trip`, `DELETE /api/tripsheets/:id` (digits only), `GET /api/cities`, `POST /api/cities`.
+  Everything else (including unknown paths and case variants such as `/api/DASHBOARD`) is
+  `403 { error: { code: 'FORBIDDEN', message: 'You do not have permission to do this.' } }`.
+- The role is read from the token, so a role change takes effect at the next login (old tokens live until `JWT_EXPIRES_IN`).
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | /api/tripsheets/trips | `?from&to` (YYYY-MM-DD; default last 7 days ending today; max 31 days inclusive, else 422) -> `{ from, to, trips: [{ vehicleId, vehicleNo, assignedDate, driverName, hamali1, hamali2, diesel, toll, hamaliCharge, totalPackages, totalAmount, parcels: [{ tripsheetId, lrNo, date, consignor, consignee, fromCity, toCity, material, packages, total, amtPaid, amtPending, statusOfAmount }] }] }`; a trip = rows of one vehicle on one assigned date, newest first. All trips are listed (add_tripsheet stores no assigner) |
+| PUT | /api/tripsheets/trip | `{ vehicleId, assignedDate, driverName, hamali1, hamali2, diesel, toll, hamaliCharge }` (assign rules) updates every row of that vehicle + date in one transaction -> the updated trip (same shape as above); 404 `Trip not found` when none. Vehicle and date identify the trip and cannot be changed |
+| DELETE | /api/tripsheets/:id | removes one parcel from its trip and resets `parcel_status` to 1 (same as cancel) -> `{ parcelId }`; 404 if missing |
+| POST | /api/cities | `{ name }` (1-30 chars) -> 201 `{ id, name }`; case-insensitive duplicate -> 409 CONFLICT "Place Already Exist" (the web app relies on this text; the mobile app shows "City already exists") |
+| GET | /api/dashboard/today | `{ date: 'YYYY-MM-DD', tripsToday, lrLoaded, lrWaiting }` (numbers), all roles |
+
+`tripsToday` = distinct vehicles with `add_tripsheet` rows whose `assigned_date` is `date`; `lrLoaded` = those rows
+(one per parcel/LR); `lrWaiting` = parcels with `parcel_status` 1 (unassigned, any date). `date` is the **server-local**
+date of the Node process (same as the web/mobile assign forms, which default `assignedDate` to the device's local date),
+not MySQL `CURDATE()` (the DB container runs in UTC). Run the API with `TZ=Asia/Kolkata` if the host is not in IST.
 
 Passwords are bcrypt. **Legacy plaintext upgrade**: if `admin.password` is not a bcrypt hash (migration not run yet),
 login compares it in constant time and, on success, replaces it with a bcrypt hash. If the column is still

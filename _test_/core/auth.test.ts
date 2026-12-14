@@ -12,13 +12,28 @@ const secret = 's'.repeat(48);
 const tokens = createTokenService({ secret, expiresIn: '1h' });
 
 describe('token service', () => {
-  it('signs and verifies a user', () => {
-    const token = tokens.sign({ id: 1, email: 'admin@example.test' });
-    expect(tokens.verify(token)).toEqual({ id: 1, email: 'admin@example.test' });
+  it('signs and verifies a user, role included', () => {
+    const token = tokens.sign({ id: 1, email: 'admin@example.test', role: 'admin' });
+    expect(tokens.verify(token)).toEqual({ id: 1, email: 'admin@example.test', role: 'admin' });
+    const assigner = tokens.sign({ id: 2, email: 'tsa@example.test', role: 'trip_assigner' });
+    expect(tokens.verify(assigner)).toEqual({ id: 2, email: 'tsa@example.test', role: 'trip_assigner' });
+    expect(jwt.decode(assigner)).toMatchObject({ role: 'trip_assigner', sub: '2' });
+  });
+
+  it('treats a pre-role token (no role claim) as admin (backward compat)', () => {
+    const legacy = jwt.sign({ email: 'old@example.test' }, secret, { algorithm: 'HS256', subject: '7', expiresIn: 60 });
+    expect(tokens.verify(legacy)).toEqual({ id: 7, email: 'old@example.test', role: 'admin' });
+  });
+
+  it('rejects a token with an unknown or non-string role', () => {
+    for (const role of ['superuser', '', 5, null]) {
+      const t = jwt.sign({ email: 'a@b.c', role }, secret, { algorithm: 'HS256', subject: '1', expiresIn: 60 });
+      expect(() => tokens.verify(t), `role ${JSON.stringify(role)}`).toThrow(UnauthorizedError);
+    }
   });
 
   it('rejects tampered, foreign and expired tokens', () => {
-    const token = tokens.sign({ id: 1, email: 'a@b.c' });
+    const token = tokens.sign({ id: 1, email: 'a@b.c', role: 'admin' });
     expect(() => tokens.verify(token.slice(0, -2) + 'xx')).toThrow(UnauthorizedError);
     expect(() => tokens.verify(jwt.sign({ sub: '1', email: 'a@b.c' }, 'other'.repeat(10)))).toThrow(UnauthorizedError);
     const expired = jwt.sign({ sub: '1', email: 'a@b.c' }, secret, { expiresIn: -10 });
@@ -57,9 +72,9 @@ describe('requireAuth', () => {
   });
 
   it('passes and exposes req.user with a valid cookie', async () => {
-    const token = tokens.sign({ id: 3, email: 'x@y.z' });
+    const token = tokens.sign({ id: 3, email: 'x@y.z', role: 'trip_assigner' });
     const res = await request(app).get('/private').set('Cookie', `${AUTH_COOKIE}=${token}`);
     expect(res.status).toBe(200);
-    expect(res.body.user).toEqual({ id: 3, email: 'x@y.z' });
+    expect(res.body.user).toEqual({ id: 3, email: 'x@y.z', role: 'trip_assigner' });
   });
 });
