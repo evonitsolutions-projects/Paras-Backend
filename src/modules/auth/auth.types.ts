@@ -1,12 +1,12 @@
 import type { Role } from '../../core/roles.js';
 
 /**
- * Row of the legacy `admin` table. `password` is a bcrypt hash (or legacy plaintext until upgraded).
- * `role` is the raw `admin.role` value (migrations/003_admin_role.sql); the service rejects values it does not know.
+ * Row of the `emp_password` table (the legacy `admin` table, renamed by migrations/004). `password` is a bcrypt hash (or legacy plaintext until upgraded).
+ * `role` is the raw `emp_password.role` value; the service rejects values it does not know.
  */
 export interface AdminRecord {
   id: number;
-  email: string;
+  username: string;
   password: string;
   role: string;
 }
@@ -15,7 +15,7 @@ export interface AdminRecord {
 export interface PublicUser {
   id: number;
   email: string;
-  /** Same as email; the frontend AuthUser shape uses `username`. */
+  /** Same as `email` (kept for existing clients); the login name, which need not be an email address. */
   username: string;
   role: Role;
 }

@@ -40,7 +40,7 @@ describe('POST /api/auth/login', () => {
     const { app } = buildTestApp();
     const res = await request(app).post('/api/auth/login').send({ email: TEST_ADMIN.email, password: 'wrong' });
     expect(res.status).toBe(401);
-    expect(res.body.error).toEqual({ code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' });
+    expect(res.body.error).toEqual({ code: 'INVALID_CREDENTIALS', message: 'Invalid username or password' });
     expect(res.headers['set-cookie']).toBeUndefined();
   });
 

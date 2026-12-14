@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_ROLE, isRole, ROLES, roleSchema } from '../../src/core/roles.js';
 
 describe('roles', () => {
-  it('knows exactly admin and trip_assigner; admin is the default', () => {
-    expect(ROLES).toEqual(['admin', 'trip_assigner']);
+  it('knows exactly admin, trip_assigner and driver; admin is the default', () => {
+    expect(ROLES).toEqual(['admin', 'trip_assigner', 'driver']);
     expect(DEFAULT_ROLE).toBe('admin');
   });
 

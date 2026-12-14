@@ -33,10 +33,10 @@ const BCRYPT_RE = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 
 export const isBcryptHash = (value: string): boolean => BCRYPT_RE.test(value);
 
-/** An unknown `admin.role` value gets no access at all (403), never a default. */
+/** An unknown `role` value gets no access at all (403), never a default. */
 function toPublic(a: AdminRecord): PublicUser {
   if (!isRole(a.role)) throw new ForbiddenError('Your account has no valid role. Contact the administrator.');
-  return { id: a.id, email: a.email, username: a.email, role: a.role };
+  return { id: a.id, email: a.username, username: a.username, role: a.role };
 }
 
 function plaintextEquals(a: string, b: string): boolean {
@@ -45,7 +45,7 @@ function plaintextEquals(a: string, b: string): boolean {
   return crypto.timingSafeEqual(ha, hb);
 }
 
-const invalid = () => new UnauthorizedError('Invalid email or password', 'INVALID_CREDENTIALS');
+const invalid = () => new UnauthorizedError('Invalid username or password', 'INVALID_CREDENTIALS');
 const wrongCurrent = () => new AppError(400, 'INVALID_CURRENT_PASSWORD', 'Current password is incorrect');
 const mobileNotAllowed = () => new ForbiddenError('This app is only for trip sheet assigners.', 'ROLE_NOT_ALLOWED');
 
@@ -54,7 +54,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
   const dummyHash = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), deps.bcryptRounds);
 
   /**
-   * Legacy upgrade: the PHP app stored plaintext in admin.password. If a stored value is not a bcrypt
+   * Legacy upgrade: the PHP app stored plaintext admin passwords. If a stored value is not a bcrypt
    * hash, compare it in constant time and, on success, replace it with a bcrypt hash. Requires
    * migrations/001_hash_admin.sql (widens the column); if the UPDATE fails the login still succeeds.
    */
@@ -69,7 +69,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
 
   return {
     async login(email, password, opts = {}) {
-      const admin = await deps.admin.findByEmail(email);
+      const admin = await deps.admin.findByUsername(email);
       if (!admin) {
         await bcrypt.compare(password, dummyHash);
         throw invalid();

@@ -1,5 +1,6 @@
 /**
- * One-time migration: bcrypt every plaintext `admin.password` (run after 001_hash_admin.sql).
+ * One-time migration: bcrypt every plaintext password in `emp_password` (run after migrations 001, 003 and 004).
+ * Hashing an admin password stops the legacy PHP login for that admin.
  *
  *   npm run db:hash-admin                       # hash all plaintext rows (idempotent)
  *   ADMIN_EMAIL=a@b.c ADMIN_PASSWORD=secret npm run db:hash-admin
@@ -26,30 +27,30 @@ export async function hashAdminPasswords(
 ): Promise<HashAdminResult> {
   const [col] = await db.query<{ len: number }>(
     `SELECT CHARACTER_MAXIMUM_LENGTH AS len FROM information_schema.COLUMNS
-      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'admin' AND COLUMN_NAME = 'password'`,
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'emp_password' AND COLUMN_NAME = 'password'`,
   );
   if (!col || Number(col.len) < 60) {
-    throw new Error('admin.password is too short for bcrypt: apply migrations/001_hash_admin.sql first');
+    throw new Error('emp_password.password is missing or too short: apply migrations 001 and 004 first');
   }
 
   const result: HashAdminResult = { hashed: 0, alreadyHashed: 0, upserted: null };
-  const rows = await db.query<{ id: number; password: string }>('SELECT id, password FROM admin');
+  const rows = await db.query<{ id: number; password: string }>('SELECT id, password FROM emp_password');
   for (const row of rows) {
     if (isBcryptHash(row.password)) {
       result.alreadyHashed++;
       continue;
     }
-    await db.exec('UPDATE admin SET password = ? WHERE id = ?', [await bcrypt.hash(row.password, opts.rounds), row.id]);
+    await db.exec('UPDATE emp_password SET password = ? WHERE id = ?', [await bcrypt.hash(row.password, opts.rounds), row.id]);
     result.hashed++;
   }
 
   if (opts.adminEmail && opts.adminPassword) {
     const hash = await bcrypt.hash(opts.adminPassword, opts.rounds);
-    const res = await db.exec('UPDATE admin SET password = ? WHERE email = ?', [hash, opts.adminEmail]);
+    const res = await db.exec('UPDATE emp_password SET password = ? WHERE username = ?', [hash, opts.adminEmail]);
     if (res.affectedRows > 0) {
       result.upserted = 'updated';
     } else {
-      await db.exec('INSERT INTO admin (email, password) VALUES (?, ?)', [opts.adminEmail, hash]);
+      await db.exec('INSERT INTO emp_password (username, password) VALUES (?, ?)', [opts.adminEmail, hash]);
       result.upserted = 'created';
     }
   }

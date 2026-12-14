@@ -10,7 +10,7 @@ const tokens = createTokenService({ secret: 'k'.repeat(48), expiresIn: '1h' });
 const logger = pino({ level: 'silent' });
 
 function setup(password: string, role?: string) {
-  const admin = createMemoryAdminRepository([{ id: 1, email: 'admin@example.test', password, ...(role ? { role } : {}) }]);
+  const admin = createMemoryAdminRepository([{ id: 1, username: 'admin@example.test', password, ...(role ? { role } : {}) }]);
   const service = createAuthService({ admin, tokens, logger, bcryptRounds: 4 });
   return { admin, service };
 }
@@ -28,7 +28,7 @@ describe('auth service', () => {
     const { service } = setup(bcrypt.hashSync('test-password', 4));
     const wrong = service.login('admin@example.test', 'nope');
     await expect(wrong).rejects.toBeInstanceOf(UnauthorizedError);
-    await expect(wrong).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' });
+    await expect(wrong).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS', message: 'Invalid username or password' });
     await expect(service.login('ghost@x.com', 'test-password')).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
   });
 
@@ -49,7 +49,7 @@ describe('auth service', () => {
   });
 
   it('still logs in when the hash upgrade fails (e.g. column not widened yet)', async () => {
-    const admin = createMemoryAdminRepository([{ id: 1, email: 'a@b.c', password: 'plain' }]);
+    const admin = createMemoryAdminRepository([{ id: 1, username: 'a@b.c', password: 'plain' }]);
     admin.updatePassword = async () => { throw new Error("ER_DATA_TOO_LONG: Data too long for column 'password'"); };
     const service = createAuthService({ admin, tokens, logger, bcryptRounds: 4 });
     await expect(service.login('a@b.c', 'plain')).resolves.toMatchObject({ user: { id: 1 } });

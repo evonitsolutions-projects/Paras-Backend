@@ -98,7 +98,7 @@ describe('POST /api/auth/login token in body', () => {
   it('with X-Client: mobile wrong credentials are still 401 INVALID_CREDENTIALS', async () => {
     const { app } = setup();
     const res = await login(app, true, { email: TEST_ADMIN.email, password: 'nope' }).expect(401);
-    expect(res.body.error).toEqual({ code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' });
+    expect(res.body.error).toEqual({ code: 'INVALID_CREDENTIALS', message: 'Invalid username or password' });
     expect(res.headers['set-cookie']).toBeUndefined();
   });
 

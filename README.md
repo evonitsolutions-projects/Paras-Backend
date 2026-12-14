@@ -14,8 +14,9 @@ cp .env.example .env          # then set JWT_SECRET (and DB_* for your MySQL)
 # apply 001 (widens admin.password for bcrypt), then hash existing plaintext passwords once:
 mysql -uroot parasroadslines_db < migrations/001_hash_admin.sql
 mysql -uroot parasroadslines_db < migrations/002_group_members_and_parcel_widths.sql
-mysql -uroot parasroadslines_db < migrations/003_admin_role.sql   # admin.role; REQUIRED before deploying this version
-npm run db:hash-admin
+mysql -uroot parasroadslines_db < migrations/003_admin_role.sql   # admin.role
+mysql -uroot parasroadslines_db < migrations/004_emp_password.sql  # admin -> emp_password; REQUIRED for this version
+npm run db:hash-admin                 # hashes plaintext passwords; the PHP login then stops working for them
 npm run dev                   # http://localhost:4000/api/health
 ```
 
@@ -25,7 +26,8 @@ npm run dev                   # http://localhost:4000/api/health
 docker compose up -d --build   # db (MySQL 8, host port 3307), phpMyAdmin :8082, api :4000
 ```
 
-The `db` container runs `migrations/000_schema.sql` (structure only), `001_hash_admin.sql`, `002_group_members_and_parcel_widths.sql` and `003_admin_role.sql` on first start.
+The `db` container runs `migrations/000_schema.sql` (structure only), `001_hash_admin.sql`, `002_group_members_and_parcel_widths.sql`, `003_admin_role.sql` and `004_emp_password.sql` on first start.
+Import a full legacy dump into an empty database **before** running the migrations (it creates a table named `admin`).
 To work with real data, import the full dump into it (phpMyAdmin, or
 `docker compose exec -T db mysql -uroot -prootpass parasroadslines_db < dump.sql`, then re-run 001).
 A schema-only DB has no admin: create one with
@@ -43,7 +45,7 @@ To run the API on the host against the compose DB, set `DB_PORT=3307` and `DB_PA
 | `npm test` | vitest (watch); `npm test -- --run` for a single run |
 | `npm run test:int` | repository integration tests against the MySQL in `.env` (`RUN_DB_TESTS=1`) |
 | `npm run db:hash-admin` | one-time bcrypt of plaintext `admin.password` values (idempotent) |
-| `npm run db:create-user -- --email <e> --role <admin\|trip_assigner>` | create a login user with a role; password from `NEW_USER_PASSWORD` or a hidden prompt (never argv), bcrypt-hashed; refuses an existing email |
+| `npm run db:create-user -- --username <u> --role <admin\|trip_assigner\|driver> [--emp-id <id>]` | create a login user with a role; password from `NEW_USER_PASSWORD` or a hidden prompt (never argv), bcrypt-hashed; `--emp-id` required unless admin; refuses an existing username |
 
 ## Environment variables
 
@@ -76,7 +78,7 @@ src/
                http.ts      asyncHandler, ok/created/noContent, idParams, parseId
                validate.ts  validate({ body, query, params }) zod middleware (replaces req.* with parsed data)
                auth.ts      JWT TokenService, AUTH_COOKIE, authCookieOptions, requireAuth (sets req.user = { id, email, role })
-               roles.ts     ROLES ('admin' | 'trip_assigner'), roleSchema, isRole: the single list of roles
+               roles.ts     ROLES ('admin' | 'trip_assigner' | 'driver'), roleSchema, isRole: the single list of roles
                access.ts    authorizeRole + TRIP_ASSIGNER_ALLOWED (route allow-list per role)
                dates.ts     localYmd: server-local YYYY-MM-DD
                upload.ts    createUpload (multer, ext+mime allow-list, size limit, random names), resolveUploadPath
@@ -88,7 +90,7 @@ src/
   app.ts       createApp(container): helmet, cors, json, cookies, pino-http, /api/health, /api/auth, requireAuth, modules, 404, errors
   server.ts    dotenv -> env -> pool -> container -> listen; graceful shutdown
 _test_/        mirrors src; helpers/testApp.ts, helpers/db.ts; integration/*.int.test.ts (gated)
-migrations/    000_schema.sql (dump structure), 001_hash_admin.sql, 002_group_members_and_parcel_widths.sql, 003_admin_role.sql,
+migrations/    000_schema.sql (dump structure), 001_hash_admin.sql, 002_group_members_and_parcel_widths.sql, 003_admin_role.sql, 004_emp_password.sql,
                scripts/hash-admin.ts, scripts/create-user.ts
 uploads/       runtime files (gitignored)
 ```
@@ -117,12 +119,26 @@ Mobile / native clients (no cookie jar): send `X-Client: mobile` on login to als
 on every request. The cookie wins when both are present; malformed/invalid/expired bearer -> 401. Logout is
 cookie-only, so mobile clients just discard the token (it stays valid until `JWT_EXPIRES_IN`).
 
-### Roles and the trip assigner app
+### Logins, roles and the trip assigner app
 
-`admin.role` (migration `003_admin_role.sql`, `VARCHAR(30) NOT NULL DEFAULT 'admin'`) holds `admin` or `trip_assigner`
-(list in `src/core/roles.ts`). **Apply 003 to a database before deploying this backend version**: login and `/auth/me`
-select `role` and fail with "Unknown column" without it. Existing rows become `admin`; the legacy PHP app is unaffected
-(it only runs `SELECT * FROM admin WHERE email = ? AND password = ?`). Create users with `npm run db:create-user`.
+All login passwords live in `emp_password` (migration `004_emp_password.sql`, the renamed `admin` table):
+`id, emp_id, username, password, role`.
+
+| role | emp_id | can use |
+|---|---|---|
+| `admin` | NULL (not an employee) | everything |
+| `trip_assigner` | `employee.emp_id` | the mobile app routes |
+| `driver` | `employee.emp_id` | only `me`, `logout`, `change-password` (no driver features yet) |
+
+Back up the database, then apply 001, 003 and 004 **before** deploying this version. A read-only view named `admin`
+(admin rows, `username` shown as `email`) keeps the legacy PHP login query working for admins with plaintext passwords.
+
+Employee logins are managed with the employee: `POST`/`PUT /api/employees` accept `loginRole`
+(`trip_assigner` | `driver`, `''` removes, absent leaves unchanged), `loginUsername` and `loginPassword`
+(blank keeps the current one). Responses carry `login: { username, role } | null`, never a password. Deleting an
+employee deletes the login. Removing a login does not end tokens already issued; they last until `JWT_EXPIRES_IN`.
+
+Login still takes `{ email | username, password }`; the value is matched against `emp_password.username`.
 
 - The JWT carries `role`; `req.user.role`. Tokens issued before roles existed (no `role` claim) count as `admin`;
   a token with an unknown role is 401. `admin.role` values the API does not know are refused at login (403).

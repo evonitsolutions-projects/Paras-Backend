@@ -29,7 +29,15 @@ describe.skipIf(!RUN_DB_TESTS)('employees repository (MySQL)', () => {
       await q.exec("INSERT INTO add_attendance (emp_id, date, status) VALUES (?, '2025-01-02', '1')", [id]);
       await q.exec("INSERT INTO advance_salry (fk_emp_id, amount, purpose, date, status) VALUES (?, '10', 'x', '2025-01-02', '0')", [id]);
       expect((await repo.list({ from: '2025-01-01', to: '2025-01-01' })).some((x) => x.id === id)).toBe(true);
+      const login = `int-emp-${id}`;
+      await repo.update(id, { ...e!, departmentId: dept, positionId: pos }, { pan: 'p.pdf', licence: '' }, { username: login, role: 'driver', passwordHash: 'h' });
+      expect((await repo.get(id))!.login).toEqual({ username: login, role: 'driver' });
+      expect(await repo.usernameTaken(login)).toBe(true);
+      expect(await repo.usernameTaken(login, id)).toBe(false);
+      // the compatibility view used by the PHP login shows admins only
+      expect(await q.query('SELECT 1 FROM admin WHERE email = ?', [login])).toHaveLength(0);
       expect(await repo.remove(id)).toBe(true);
+      expect(await q.query('SELECT 1 FROM emp_password WHERE emp_id = ?', [id])).toHaveLength(0);
       expect(await q.query('SELECT 1 FROM add_attendance WHERE emp_id = ?', [id])).toHaveLength(0);
       expect(await q.query('SELECT 1 FROM advance_salry WHERE fk_emp_id = ?', [id])).toHaveLength(0);
     });

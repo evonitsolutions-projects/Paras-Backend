@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import type { ServiceContext } from '../../container.js';
 import { NotFoundError, ValidationError } from '../../core/errors.js';
 import {
@@ -6,15 +7,17 @@ import {
   type EmployeeDocKey,
   type EmployeeFields,
   type EmployeeFilter,
+  type LoginWrite,
   type UploadedEmployeeDocs,
 } from './employees.types.js';
+import type { EmployeeBody } from './employees.schema.js';
 
 export interface EmployeesService {
   list(filter: EmployeeFilter): Promise<Employee[]>;
   get(id: number): Promise<Employee>;
-  create(fields: EmployeeFields, docs: UploadedEmployeeDocs): Promise<Employee>;
+  create(body: EmployeeBody, docs: UploadedEmployeeDocs): Promise<Employee>;
   /** A document is replaced only when a new file is uploaded; `replaced` lists the orphaned old files. */
-  update(id: number, fields: EmployeeFields, docs: UploadedEmployeeDocs): Promise<{ employee: Employee; replaced: string[] }>;
+  update(id: number, body: EmployeeBody, docs: UploadedEmployeeDocs): Promise<{ employee: Employee; replaced: string[] }>;
   remove(id: number): Promise<void>;
   documentFile(id: number, doc: EmployeeDocKey): Promise<string>;
 }
@@ -35,16 +38,36 @@ export function createEmployeesService(ctx: ServiceContext): EmployeesService {
     if (issues.length) throw new ValidationError('Validation failed', issues);
   }
 
+  /** Splits the request body and turns its login part into what the repository writes. */
+  async function prepare(body: EmployeeBody, current: Employee | null) {
+    const { loginRole, loginUsername, loginPassword, ...fields } = body;
+    await checkRefs(fields);
+    let login: LoginWrite | undefined;
+    if (loginRole === '') login = null;
+    else if (loginRole) {
+      const username = loginUsername ?? '';
+      if (await repo.usernameTaken(username, current?.id)) {
+        throw new ValidationError('Validation failed', [{ path: 'loginUsername', message: 'This username is already in use' }]);
+      }
+      if (!loginPassword && !current?.login) {
+        throw new ValidationError('Validation failed', [{ path: 'loginPassword', message: 'Password is required for a new login' }]);
+      }
+      login = { username, role: loginRole };
+      if (loginPassword) login.passwordHash = await bcrypt.hash(loginPassword, ctx.env.BCRYPT_ROUNDS);
+    }
+    return { fields, login };
+  }
+
   return {
     list: (filter) => repo.list(filter),
     get: mustGet,
-    async create(fields, docs) {
-      await checkRefs(fields);
-      return mustGet(await repo.create(fields, { pan: docs.pan ?? '', licence: docs.licence ?? '' }));
+    async create(body, docs) {
+      const { fields, login } = await prepare(body, null);
+      return mustGet(await repo.create(fields, { pan: docs.pan ?? '', licence: docs.licence ?? '' }, login));
     },
-    async update(id, fields, docs) {
+    async update(id, body, docs) {
       const prev = await mustGet(id);
-      await checkRefs(fields);
+      const { fields, login } = await prepare(body, prev);
       const merged = { pan: prev.pan, licence: prev.licence };
       const replaced: string[] = [];
       for (const k of EMPLOYEE_DOC_KEYS) {
@@ -54,7 +77,7 @@ export function createEmployeesService(ctx: ServiceContext): EmployeesService {
           merged[k] = next;
         }
       }
-      await repo.update(id, fields, merged);
+      await repo.update(id, fields, merged, login);
       return { employee: await mustGet(id), replaced };
     },
     async remove(id) {

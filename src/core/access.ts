@@ -29,6 +29,9 @@ export const TRIP_ASSIGNER_ALLOWED_PATTERNS: ReadonlyArray<{ method: string; pat
   { method: 'DELETE', path: /^\/tripsheets\/[0-9]+$/, label: 'DELETE /tripsheets/:id' },
 ];
 
+/** A driver has no features yet: only its own session. */
+export const DRIVER_ALLOWED: ReadonlySet<string> = new Set(['GET /auth/me', 'POST /auth/logout', 'POST /auth/change-password']);
+
 const forbidden = () => new ForbiddenError('You do not have permission to do this.');
 
 /**
@@ -39,8 +42,9 @@ const forbidden = () => new ForbiddenError('You do not have permission to do thi
 export const authorizeRole: RequestHandler = (req, _res, next) => {
   const role = req.user?.role;
   if (role === 'admin') return next();
+  const path = req.path.length > 1 && req.path.endsWith('/') ? req.path.slice(0, -1) : req.path;
+  if (role === 'driver' && DRIVER_ALLOWED.has(`${req.method} ${path}`)) return next();
   if (role === 'trip_assigner') {
-    const path = req.path.length > 1 && req.path.endsWith('/') ? req.path.slice(0, -1) : req.path;
     if (TRIP_ASSIGNER_ALLOWED.has(`${req.method} ${path}`)) return next();
     if (TRIP_ASSIGNER_ALLOWED_PATTERNS.some((p) => p.method === req.method && p.path.test(path))) return next();
   }

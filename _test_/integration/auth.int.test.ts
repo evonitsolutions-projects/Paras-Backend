@@ -16,19 +16,19 @@ describe.skipIf(!RUN_DB_TESTS)('admin repository + auth service (MySQL)', () => 
 
   beforeAll(async () => {
     db = createIntegrationDb();
-    id = (await db.exec('INSERT INTO admin (email, password) VALUES (?, ?)', [email, 'plain-pass'])).insertId;
+    id = (await db.exec('INSERT INTO emp_password (username, password) VALUES (?, ?)', [email, 'plain-pass'])).insertId;
   });
 
   afterAll(async () => {
-    await db.exec('DELETE FROM admin WHERE email = ?', [email]);
+    await db.exec('DELETE FROM emp_password WHERE username = ?', [email]);
     await db.close();
   });
 
   it('finds the admin by email and id', async () => {
     const repo = createMySqlAdminRepository(db);
-    expect(await repo.findByEmail(email)).toEqual({ id, email, password: 'plain-pass', role: 'admin' });
-    expect(await repo.findById(id)).toMatchObject({ id, email });
-    expect(await repo.findByEmail("' OR 1=1 -- ")).toBeNull();
+    expect(await repo.findByUsername(email)).toEqual({ id, username: email, password: 'plain-pass', role: 'admin' });
+    expect(await repo.findById(id)).toMatchObject({ id, username: email });
+    expect(await repo.findByUsername("' OR 1=1 -- ")).toBeNull();
   });
 
   it('upgrades a legacy plaintext password to bcrypt on first login', async () => {
@@ -48,7 +48,7 @@ describe.skipIf(!RUN_DB_TESTS)('admin repository + auth service (MySQL)', () => 
   it('reads the role column (defaults to admin, trip_assigner round-trips)', async () => {
     const repo = createMySqlAdminRepository(db);
     expect((await repo.findById(id))!.role).toBe('admin');
-    await db.exec("UPDATE admin SET role = 'trip_assigner' WHERE id = ?", [id]);
-    expect((await repo.findByEmail(email))!.role).toBe('trip_assigner');
+    await db.exec("UPDATE emp_password SET role = 'trip_assigner' WHERE id = ?", [id]);
+    expect((await repo.findByUsername(email))!.role).toBe('trip_assigner');
   });
 });

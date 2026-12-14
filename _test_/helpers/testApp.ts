@@ -53,7 +53,7 @@ export function buildTestApp(opts: TestAppOptions = {}): TestApp {
   const admin =
     opts.repos?.admin ??
     createMemoryAdminRepository(
-      [TEST_ADMIN, TEST_ASSIGNER].map((u) => ({ id: u.id, email: u.email, password: bcrypt.hashSync(u.password, 4), role: u.role })),
+      [TEST_ADMIN, TEST_ASSIGNER].map((u) => ({ id: u.id, username: u.email, password: bcrypt.hashSync(u.password, 4), role: u.role })),
     );
   const container = createContainer({ env, repos: { ...opts.repos, admin } });
   const app = createApp(container);

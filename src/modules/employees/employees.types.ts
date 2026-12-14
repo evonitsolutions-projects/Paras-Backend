@@ -1,3 +1,5 @@
+import type { EmployeeRole } from '../../core/roles.js';
+
 export type EmployeeDocKey = 'pan' | 'licence';
 export const EMPLOYEE_DOC_KEYS: readonly EmployeeDocKey[] = ['pan', 'licence'];
 
@@ -18,11 +20,16 @@ export interface Employee {
   pan: string;
   licence: string;
   username: string;
+  /** App login from `emp_password`; null when the employee has none. The password is never exposed. */
+  login: { username: string; role: EmployeeRole } | null;
   departmentName: string;
   positionName: string;
 }
 
-export type EmployeeFields = Omit<Employee, 'id' | 'pan' | 'licence' | 'username' | 'departmentName' | 'positionName'>;
+export type EmployeeFields = Omit<Employee, 'id' | 'pan' | 'licence' | 'username' | 'login' | 'departmentName' | 'positionName'>;
+
+/** Login to write with an employee. null = remove it; a missing passwordHash keeps the stored one. */
+export type LoginWrite = { username: string; role: EmployeeRole; passwordHash?: string } | null;
 export type EmployeeDocs = Record<EmployeeDocKey, string>;
 export type UploadedEmployeeDocs = Partial<EmployeeDocs>;
 
