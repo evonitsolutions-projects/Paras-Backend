@@ -16,6 +16,7 @@ mysql -uroot parasroadslines_db < migrations/001_hash_admin.sql
 mysql -uroot parasroadslines_db < migrations/002_group_members_and_parcel_widths.sql
 mysql -uroot parasroadslines_db < migrations/003_admin_role.sql   # admin.role
 mysql -uroot parasroadslines_db < migrations/004_emp_password.sql  # admin -> emp_password; REQUIRED for this version
+mysql -uroot parasroadslines_db < migrations/005_driver_payment.sql  # new table driver_payment (driver app); REQUIRED for /api/driver
 npm run db:hash-admin                 # hashes plaintext passwords; the PHP login then stops working for them
 npm run dev                   # http://localhost:4000/api/health
 ```
@@ -128,7 +129,7 @@ All login passwords live in `emp_password` (migration `004_emp_password.sql`, th
 |---|---|---|
 | `admin` | NULL (not an employee) | everything |
 | `trip_assigner` | `employee.emp_id` | the mobile app routes |
-| `driver` | `employee.emp_id` | only `me`, `logout`, `change-password` (no driver features yet) |
+| `driver` | `employee.emp_id` | `me`, `logout`, `change-password` and the driver app routes under `/api/driver` (below) |
 
 Back up the database, then apply 001, 003 and 004 **before** deploying this version. A read-only view named `admin`
 (admin rows, `username` shown as `email`) keeps the legacy PHP login query working for admins with plaintext passwords.
@@ -145,6 +146,25 @@ Employee logins are managed with the employee, and the server decides them:
 
 Responses carry `login: { username, role } | null`, never a password. `npm run db:create-user` remains for admins
 and hand-made logins.
+
+### Driver app (`/api/driver`)
+
+Login with `X-Client: driver` is allowed only for `driver` (403 `ROLE_NOT_ALLOWED` otherwise) and returns `{ user, token }`.
+A driver's trips are found by **name**: `add_tripsheet.driverName` equals the employee's first + last name (trimmed,
+case-insensitive, repeated spaces collapsed). A login with no linked employee gets 403 `NO_EMPLOYEE`.
+
+| route | what |
+|---|---|
+| `GET /api/driver/me` | profile of the linked employee |
+| `GET /api/driver/dashboard` | last 7 days: parcels, delivered, pending, amount due, and today's cash / UPI collected |
+| `GET /api/driver/parcels?from&to&status=all\|pending\|done` | parcels on the driver's trips (default last 7 days, max 31) with `due` / `paid` |
+| `GET /api/driver/parcels/:id` | one parcel of the driver's, with its payments (404 for anyone else's) |
+| `POST /api/driver/parcels/:id/payments` | multipart `mode` (`cash`\|`upi`), `amount`, `transactionNo`, `screenshot` (jpg/png). UPI needs a transaction number or a screenshot. Part payments allowed; more than the amount due is 422 |
+| `GET /api/driver/payments/:id/screenshot` | the screenshot (its driver, or an admin) |
+
+A payment is stored in `driver_payment` (migration 005) and, in the same transaction, `parcel.amt_paid`, `amt_pending`,
+`status_of_amount` (2 once fully paid) and `isPaid` are updated. A parcel the consignor already paid (status 2) has nothing due.
+Screenshots live in `<UPLOAD_DIR>/payments`, outside the web root.
 
 Login still takes `{ email | username, password }`; the value is matched against `emp_password.username`.
 

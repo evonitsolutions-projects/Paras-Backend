@@ -10,6 +10,8 @@ import type { AdminRecord, PublicUser } from './auth.types.js';
 export interface LoginOptions {
   /** Login from the mobile app (`X-Client: mobile`): only `trip_assigner` users are let in. */
   mobile?: boolean;
+  /** Login from the driver app (`X-Client: driver`): only `driver` users are let in. */
+  driver?: boolean;
 }
 
 export interface AuthService {
@@ -49,6 +51,8 @@ const invalid = () => new UnauthorizedError('Invalid username or password', 'INV
 const wrongCurrent = () => new AppError(400, 'INVALID_CURRENT_PASSWORD', 'Current password is incorrect');
 const mobileNotAllowed = () => new ForbiddenError('This app is only for trip sheet assigners.', 'ROLE_NOT_ALLOWED');
 
+const driverNotAllowed = () => new ForbiddenError('This app is only for drivers.', 'ROLE_NOT_ALLOWED');
+
 export function createAuthService(deps: AuthServiceDeps): AuthService {
   // Compared against when the email is unknown, so both failure paths cost one bcrypt compare.
   const dummyHash = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), deps.bcryptRounds);
@@ -83,6 +87,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
       // Role checks only after the password is verified, so they never reveal whether an account exists.
       const user = toPublic(admin);
       if (opts.mobile && user.role !== 'trip_assigner') throw mobileNotAllowed();
+      if (opts.driver && user.role !== 'driver') throw driverNotAllowed();
       return { user, token: deps.tokens.sign({ id: user.id, email: user.email, role: user.role }) };
     },
     async me(id) {

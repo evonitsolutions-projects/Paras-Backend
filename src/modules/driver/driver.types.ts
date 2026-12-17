@@ -1,0 +1,108 @@
+import type { ParcelRow } from '../parcels/parcels.mapper.js';
+
+export type PaymentMode = 'cash' | 'upi';
+
+/** The employee behind a driver login (`emp_password.emp_id` -> `employee`). */
+export interface DriverEmployee {
+  empId: number;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  address: string;
+  joinDate: string;
+  username: string;
+}
+
+export interface DriverProfile {
+  id: number;
+  name: string;
+  username: string;
+  phone: string;
+  email: string;
+  address: string;
+  joinDate: string;
+}
+
+/** A parcel on one of the driver's trips, as stored (varchar money already parsed by toParcel in the service). */
+export type DriverParcelRow = ParcelRow & {
+  assigned_date: string | Date | null;
+  vehicle_no: string | null;
+  to_address: string | null;
+  collected: string | number | null;
+};
+
+export interface DriverPaymentRecord {
+  id: number;
+  parcelId: number;
+  empId: number;
+  mode: PaymentMode;
+  amount: number;
+  transactionNo: string | null;
+  screenshot: string | null;
+  createdAt: string;
+}
+
+/** API shape of one payment (the file name is never exposed; clients use `hasScreenshot` + the screenshot route). */
+export interface DriverPayment {
+  id: number;
+  parcelId: number;
+  mode: PaymentMode;
+  amount: number;
+  transactionNo: string;
+  hasScreenshot: boolean;
+  createdAt: string;
+}
+
+export interface DriverParcel {
+  id: number;
+  date: string;
+  assignedDate: string;
+  vehicleNo: string;
+  consignorName: string;
+  consigneeName: string;
+  consigneePhone: string;
+  consigneePhone1: string;
+  toCity: string;
+  toAddress: string;
+  material: string;
+  noOfPackage: string;
+  total: number;
+  /** Money the driver has already collected on this parcel. */
+  collected: number;
+  /** What is still to be collected (0 for a parcel the consignor already paid). */
+  due: number;
+  paid: boolean;
+}
+
+export interface DriverParcelDetail extends DriverParcel {
+  payments: DriverPayment[];
+}
+
+export interface DriverDashboard {
+  /** Trip window the counts cover (last 7 days, ending today). */
+  from: string;
+  to: string;
+  parcels: number;
+  delivered: number;
+  pending: number;
+  /** Money still to collect over the window. */
+  dueAmount: number;
+  /** Collected today by this driver. */
+  today: { cash: number; upi: number; total: number; count: number };
+}
+
+export interface PaymentInput {
+  empId: number;
+  driverKey: string;
+  parcelId: number;
+  mode: PaymentMode;
+  amount: number;
+  transactionNo: string | null;
+  screenshot: string | null;
+}
+
+export type RecordResult =
+  | { kind: 'ok'; payment: DriverPaymentRecord }
+  | { kind: 'not_found' }
+  | { kind: 'overpay'; due: number };

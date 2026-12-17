@@ -31,8 +31,22 @@ export const TRIP_ASSIGNER_ALLOWED_PATTERNS: ReadonlyArray<{ method: string; pat
   { method: 'GET', path: /^\/parcels\/[0-9]+$/, label: 'GET /parcels/:id' },
 ];
 
-/** A driver has no features yet: only its own session. */
-export const DRIVER_ALLOWED: ReadonlySet<string> = new Set(['GET /auth/me', 'POST /auth/logout', 'POST /auth/change-password']);
+/** A driver (driver app): its own session, plus the delivery routes of /api/driver. */
+export const DRIVER_ALLOWED: ReadonlySet<string> = new Set([
+  'GET /auth/me',
+  'POST /auth/logout',
+  'POST /auth/change-password',
+  'GET /driver/me',
+  'GET /driver/dashboard',
+  'GET /driver/parcels',
+]);
+
+/** Driver routes with an id segment (digits only, anchored). */
+export const DRIVER_ALLOWED_PATTERNS: ReadonlyArray<{ method: string; path: RegExp; label: string }> = [
+  { method: 'GET', path: /^\/driver\/parcels\/[0-9]+$/, label: 'GET /driver/parcels/:id' },
+  { method: 'POST', path: /^\/driver\/parcels\/[0-9]+\/payments$/, label: 'POST /driver/parcels/:id/payments' },
+  { method: 'GET', path: /^\/driver\/payments\/[0-9]+\/screenshot$/, label: 'GET /driver/payments/:id/screenshot' },
+];
 
 const forbidden = () => new ForbiddenError('You do not have permission to do this.');
 
@@ -45,7 +59,10 @@ export const authorizeRole: RequestHandler = (req, _res, next) => {
   const role = req.user?.role;
   if (role === 'admin') return next();
   const path = req.path.length > 1 && req.path.endsWith('/') ? req.path.slice(0, -1) : req.path;
-  if (role === 'driver' && DRIVER_ALLOWED.has(`${req.method} ${path}`)) return next();
+  if (role === 'driver') {
+    if (DRIVER_ALLOWED.has(`${req.method} ${path}`)) return next();
+    if (DRIVER_ALLOWED_PATTERNS.some((p) => p.method === req.method && p.path.test(path))) return next();
+  }
   if (role === 'trip_assigner') {
     if (TRIP_ASSIGNER_ALLOWED.has(`${req.method} ${path}`)) return next();
     if (TRIP_ASSIGNER_ALLOWED_PATTERNS.some((p) => p.method === req.method && p.path.test(path))) return next();

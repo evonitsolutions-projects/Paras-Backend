@@ -25,6 +25,7 @@ import { vehiclesRoutes } from './modules/vehicles/vehicles.routes.js';
 import { smsRoutes } from './modules/sms/sms.routes.js';
 import { reportsRoutes } from './modules/reports/reports.routes.js';
 import { lookupRoutes } from './modules/lookup/lookup.routes.js';
+import { driverRoutes } from './modules/driver/driver.routes.js';
 
 /** Protected module routers: each is mounted at /api/<path> behind requireAuth. */
 export const MODULE_MOUNTS: ReadonlyArray<{ path: string; routes: (c: Container) => Router }> = [
@@ -45,6 +46,7 @@ export const MODULE_MOUNTS: ReadonlyArray<{ path: string; routes: (c: Container)
   { path: 'sms', routes: smsRoutes },
   { path: 'reports', routes: reportsRoutes },
   { path: 'lookup', routes: lookupRoutes },
+  { path: 'driver', routes: driverRoutes },
 ];
 
 export function createApp(c: Container): Express {

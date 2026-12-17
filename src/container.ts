@@ -38,6 +38,8 @@ import { createMySqlSmsRepository, type SmsRepository } from './modules/sms/sms.
 import { createSmsService, type SmsService } from './modules/sms/sms.service.js';
 import { createMySqlReportsRepository, type ReportsRepository } from './modules/reports/reports.repository.js';
 import { createReportsService, type ReportsService } from './modules/reports/reports.service.js';
+import { createMySqlDriverRepository, type DriverRepository } from './modules/driver/driver.repository.js';
+import { createDriverService, type DriverService } from './modules/driver/driver.service.js';
 import { createMySqlLookupRepository, type LookupRepository } from './modules/lookup/lookup.repository.js';
 import { createLookupService, type LookupService } from './modules/lookup/lookup.service.js';
 
@@ -66,6 +68,7 @@ export interface Repos {
   sms: SmsRepository;
   reports: ReportsRepository;
   lookup: LookupRepository;
+  driver: DriverRepository;
 }
 
 export interface Services {
@@ -87,6 +90,7 @@ export interface Services {
   sms: SmsService;
   reports: ReportsService;
   lookup: LookupService;
+  driver: DriverService;
 }
 
 /** What every create<Name>Service(ctx) receives. */
@@ -134,6 +138,7 @@ const mysqlRepos: RepoFactories = {
   sms: createMySqlSmsRepository,
   reports: createMySqlReportsRepository,
   lookup: createMySqlLookupRepository,
+  driver: createMySqlDriverRepository,
 };
 
 /** Placeholder for a repository a test did not supply: any method access fails loudly. */
@@ -180,6 +185,7 @@ export function createContainer(deps: ContainerDeps): Container {
     sms: createSmsService(ctx),
     reports: createReportsService(ctx),
     lookup: createLookupService(ctx),
+    driver: createDriverService(ctx),
   };
 
   return { ...ctx, ...(db ? { db } : {}), services, requireAuth: requireAuth(tokens) };

@@ -11,11 +11,14 @@ export function createAuthController(c: Container) {
     async login(req: Request, res: Response) {
       const { email, password } = req.body as LoginInput;
       // `X-Client: mobile` = the trip assigner app: only `trip_assigner` users may log in (403 ROLE_NOT_ALLOWED, no cookie).
-      const mobile = req.get('X-Client') === 'mobile';
-      const { user, token } = await c.services.auth.login(email, password, { mobile });
+      // `X-Client: driver` = the driver app: only `driver` users may log in, same token-in-body flow.
+      const client = req.get('X-Client');
+      const mobile = client === 'mobile';
+      const driver = client === 'driver';
+      const { user, token } = await c.services.auth.login(email, password, { mobile, driver });
       res.cookie(AUTH_COOKIE, token, authCookieOptions({ secure, maxAgeMs: c.tokens.expiresInMs }));
       // Native clients cannot use the httpOnly cookie: opt in with `X-Client: mobile` to get the token in the body.
-      if (mobile) ok(res, { user, token });
+      if (mobile || driver) ok(res, { user, token });
       else ok(res, { user });
     },
     async logout(_req: Request, res: Response) {
