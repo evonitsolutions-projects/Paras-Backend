@@ -4,7 +4,7 @@ import { pageResult, type Page } from '../../core/pagination.js';
 import type { TripListQuery } from './tripsheets.schema.js';
 import type { Parcel } from '../parcels/parcels.types.js';
 import { packageCount } from '../parcels/parcels.slots.js';
-import type { AssignInput, AssignResult, Trip, TripRowWithVehicle, Tripsheet, TripUpdateInput, TripWithParcel, VehicleTripTotal } from './tripsheets.types.js';
+import type { AssignInput, AssignResult, DriverOption, Trip, TripRowWithVehicle, Tripsheet, TripUpdateInput, TripWithParcel, VehicleTripTotal } from './tripsheets.types.js';
 
 export interface TripsheetsService {
   list(q: TripListQuery): Promise<Page<Tripsheet>>;
@@ -16,6 +16,8 @@ export interface TripsheetsService {
   /** Replaces the shared fields of one trip. 404 when the vehicle has no rows on that date. */
   updateTrip(input: TripUpdateInput): Promise<Trip>;
   unassigned(): Promise<Parcel[]>;
+  /** Drivers offered on the trip form (employees with a driver login). */
+  drivers(): Promise<DriverOption[]>;
   assign(input: AssignInput): Promise<AssignResult>;
   cancel(id: number): Promise<{ parcelId: number }>;
 }
@@ -95,6 +97,7 @@ export function createTripsheetsService(ctx: ServiceContext): TripsheetsService 
     },
 
     unassigned: () => repo.unassignedParcels(),
+    drivers: () => repo.drivers(),
 
     async assign(input) {
       if (!(await repo.vehicleExists(input.vehicleId))) throw new NotFoundError('Vehicle not found');

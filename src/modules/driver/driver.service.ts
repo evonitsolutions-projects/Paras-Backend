@@ -8,7 +8,7 @@ import { toNumber } from '../../core/convert.js';
 import { driverKey } from './driver.repository.js';
 import type { PaymentBody } from './driver.schema.js';
 import type {
-  DriverDashboard, DriverEmployee, DriverParcel, DriverParcelDetail, DriverParcelRow, DriverPayment, DriverPaymentRecord, DriverProfile,
+  DriverDashboard, DriverEmployee, DriverParcel, DriverParcelDetail, DriverParcelRow, DriverPayment, DriverPaymentRecord, DriverProfile, DriverStop, DriverTrip,
 } from './driver.types.js';
 
 export interface DriverService {
@@ -39,6 +39,34 @@ const toPaymentDto = (p: DriverPaymentRecord): DriverPayment => ({
   hasScreenshot: Boolean(p.screenshot),
   createdAt: p.createdAt,
 });
+
+/** Groups parcels of one date by vehicle into trips with their route (destination cities). */
+function buildTrips(list: DriverParcel[], date: string): DriverTrip[] {
+  const byVehicle = new Map<string, DriverParcel[]>();
+  for (const p of list.filter((x) => x.assignedDate === date)) {
+    const rows = byVehicle.get(p.vehicleNo) ?? [];
+    rows.push(p);
+    byVehicle.set(p.vehicleNo, rows);
+  }
+  return [...byVehicle.entries()].map(([vehicleNo, rows]) => {
+    const stops = new Map<string, DriverStop>();
+    for (const p of [...rows].sort((a, b) => a.id - b.id)) {
+      const city = p.toCity.trim() || 'Unknown';
+      const s = stops.get(city) ?? { city, parcels: 0, due: 0 };
+      s.parcels += 1;
+      s.due = round2(s.due + p.due);
+      stops.set(city, s);
+    }
+    return {
+      date,
+      vehicleNo,
+      parcels: rows.length,
+      delivered: rows.filter((p) => p.paid).length,
+      dueAmount: round2(rows.reduce((n, p) => n + p.due, 0)),
+      route: [...stops.values()],
+    };
+  });
+}
 
 function toDriverParcel(r: DriverParcelRow): DriverParcel {
   const p = toParcel(r);
@@ -98,6 +126,7 @@ export function createDriverService(ctx: ServiceContext): DriverService {
       const totals = await repo.totalsOn(e.empId, to);
       const delivered = list.filter((p) => p.paid).length;
       return {
+        trips: buildTrips(list, to),
         from,
         to,
         parcels: list.length,

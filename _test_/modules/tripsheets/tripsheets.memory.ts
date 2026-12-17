@@ -38,6 +38,9 @@ export function createMemoryTripsheetsRepository(db: MemoryDb = createMemoryDb()
     async unassignedParcels() {
       return db.parcels.filter((p) => p.parcelStatus === 1).sort((a, b) => b.id - a.id).map((p) => ({ ...p }));
     },
+    async drivers() {
+      return db.drivers.map((d) => ({ ...d })).sort((a, b) => a.name.localeCompare(b.name));
+    },
     async vehicleExists(id) {
       return db.vehicles.some((v) => v.id === id);
     },

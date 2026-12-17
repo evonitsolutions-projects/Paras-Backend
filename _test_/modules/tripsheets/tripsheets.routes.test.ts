@@ -25,6 +25,14 @@ describe('/api/tripsheets', () => {
     await request(app).delete('/api/tripsheets/1').expect(401);
   });
 
+  it('GET /drivers lists employees with a driver login by name', async () => {
+    const db = createMemoryDb({ drivers: [{ id: 7, name: 'UMESH PATIL' }, { id: 3, name: 'AJAY KUMAR' }] });
+    const t = buildTestApp({ repos: { parcels: createMemoryParcelsRepository(db), tripsheets: createMemoryTripsheetsRepository(db) } });
+    const res = await (await t.agent()).get('/api/tripsheets/drivers').expect(200);
+    expect(res.body).toEqual([{ id: 3, name: 'AJAY KUMAR' }, { id: 7, name: 'UMESH PATIL' }]);
+    await request(t.app).get('/api/tripsheets/drivers').expect(401);
+  });
+
   it('POST / assigns one row per parcel and flips parcel_status to 2', async () => {
     const { api, db } = await setup();
     const res = await api.post('/api/tripsheets').send(assign()).expect(201);

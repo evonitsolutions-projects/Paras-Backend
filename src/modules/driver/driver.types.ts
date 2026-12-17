@@ -79,7 +79,31 @@ export interface DriverParcelDetail extends DriverParcel {
   payments: DriverPayment[];
 }
 
+/** One stop of a trip: every parcel for a destination city. */
+export interface DriverStop {
+  city: string;
+  parcels: number;
+  /** Still to collect at this stop. */
+  due: number;
+}
+
+/**
+ * The driver's trip on one date: the vehicle he drives that day and where it goes. The vehicle can differ from
+ * day to day, so it is read from that day's tripsheet rows.
+ */
+export interface DriverTrip {
+  date: string;
+  vehicleNo: string;
+  parcels: number;
+  delivered: number;
+  dueAmount: number;
+  /** Destinations in order of first appearance (lowest LR first). */
+  route: DriverStop[];
+}
+
 export interface DriverDashboard {
+  /** Today's trips (usually one; two if the driver has two vehicles today). Empty when nothing is assigned. */
+  trips: DriverTrip[];
   /** Trip window the counts cover (last 7 days, ending today). */
   from: string;
   to: string;

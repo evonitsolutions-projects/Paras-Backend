@@ -211,5 +211,27 @@ describe('GET /api/driver/dashboard', () => {
     // trips are dated 2026-05-09, so with the real clock none fall in the last 7 days
     expect(res.body).toMatchObject({ parcels: 0, delivered: 0, pending: 0, dueAmount: 0, today: { cash: 0, upi: 0, total: 0, count: 0 } });
     expect(res.body.from <= res.body.to).toBe(true);
+    expect(res.body.trips).toEqual([]);
+  });
+
+  it('shows today\'s vehicle and route, which can differ from another day', async () => {
+    const t = setup();
+    const api = await driverAgent(t);
+    const today = new Date();
+    const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const yesterday = new Date(today.getTime() - 86_400_000);
+    t.db.trips.push(
+      { driverName: 'Umesh Patil', assignedDate: ymd(today), vehicleNo: 'KA22B2222', parcelId: 11, total: 100, to: 'BAILUR' },
+      { driverName: 'Umesh Patil', assignedDate: ymd(today), vehicleNo: 'KA22B2222', parcelId: 12, total: 50, to: 'ALNAVAR' },
+      { driverName: 'Umesh Patil', assignedDate: ymd(today), vehicleNo: 'KA22B2222', parcelId: 13, total: 70, to: 'BAILUR', status: 2 },
+      { driverName: 'Umesh Patil', assignedDate: ymd(yesterday), vehicleNo: 'KA11A1111', parcelId: 14, total: 90, to: 'DHARWAD' },
+    );
+    const res = await api.get('/api/driver/dashboard').expect(200);
+    expect(res.body.trips).toEqual([
+      {
+        date: ymd(today), vehicleNo: 'KA22B2222', parcels: 3, delivered: 1, dueAmount: 150,
+        route: [{ city: 'BAILUR', parcels: 2, due: 100 }, { city: 'ALNAVAR', parcels: 1, due: 50 }],
+      },
+    ]);
   });
 });

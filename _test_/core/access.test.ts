@@ -39,7 +39,7 @@ describe('trip_assigner route allow-list', () => {
   it('is exactly the mobile app surface', () => {
     expect([...TRIP_ASSIGNER_ALLOWED].sort()).toEqual(
       [
-        'GET /auth/me', 'POST /auth/logout', 'POST /auth/change-password', 'GET /dashboard/today', 'GET /tripsheets/unassigned',
+        'GET /auth/me', 'POST /auth/logout', 'POST /auth/change-password', 'GET /dashboard/today', 'GET /tripsheets/unassigned', 'GET /tripsheets/drivers',
         'GET /vehicles/available', 'POST /tripsheets', 'GET /tripsheets/trips', 'PUT /tripsheets/trip', 'GET /cities', 'POST /cities',
       ].sort(),
     );

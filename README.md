@@ -110,7 +110,7 @@ uploads/       runtime files (gitignored)
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | /api/auth/login | `{ email, password }` (`username` accepted as alias) -> `{ user }` + cookie |
+| POST | /api/auth/login | `{ email, password }` (`username` accepted as alias) -> `{ user }` + cookie. Limited to 20 attempts per 15 minutes per client address, then **429** `TOO_MANY_REQUESTS` (not applied under `NODE_ENV=test`) |
 | POST | /api/auth/logout | clears cookie, 204 |
 | GET | /api/auth/me | `{ user: { id, email, username, role } }` |
 | POST | /api/auth/change-password | session, any role. `{ currentPassword, newPassword }` (new: 8-200 chars, different from current) -> 204. Wrong current -> **400** `INVALID_CURRENT_PASSWORD` "Current password is incorrect" (deliberately not 401, so clients do not treat it as an expired session); bad new password -> 422 |
@@ -156,7 +156,7 @@ case-insensitive, repeated spaces collapsed). A login with no linked employee ge
 | route | what |
 |---|---|
 | `GET /api/driver/me` | profile of the linked employee |
-| `GET /api/driver/dashboard` | last 7 days: parcels, delivered, pending, amount due, and today's cash / UPI collected |
+| `GET /api/driver/dashboard` | `trips` (today's vehicle and route: one entry per vehicle with its destination stops), plus last 7 days: parcels, delivered, pending, amount due, and today's cash / UPI collected |
 | `GET /api/driver/parcels?from&to&status=all\|pending\|done` | parcels on the driver's trips (default last 7 days, max 31) with `due` / `paid` |
 | `GET /api/driver/parcels/:id` | one parcel of the driver's, with its payments (404 for anyone else's) |
 | `POST /api/driver/parcels/:id/payments` | multipart `mode` (`cash`\|`upi`), `amount`, `transactionNo`, `screenshot` (jpg/png). UPI needs a transaction number or a screenshot. Part payments allowed; more than the amount due is 422 |
@@ -175,7 +175,7 @@ Login still takes `{ email | username, password }`; the value is matched against
   no token. Wrong credentials stay 401 `INVALID_CREDENTIALS` (checked first). A `trip_assigner` may log in on the web too.
 - After `requireAuth`, `authorizeRole` (`src/core/access.ts`) leaves admins unrestricted and limits a `trip_assigner`
   to exactly: `GET /api/auth/me`, `POST /api/auth/logout`, `POST /api/auth/change-password`, `GET /api/dashboard/today`,
-  `GET /api/tripsheets/unassigned`, `GET /api/vehicles/available`, `POST /api/tripsheets`, `GET /api/tripsheets/trips`,
+  `GET /api/tripsheets/unassigned`, `GET /api/tripsheets/drivers`, `GET /api/vehicles/available`, `POST /api/tripsheets`, `GET /api/tripsheets/trips`,
   `PUT /api/tripsheets/trip`, `DELETE /api/tripsheets/:id` (digits only), `GET /api/cities`, `POST /api/cities`, `GET /api/parcels/:id` (digits only).
   Everything else (including unknown paths and case variants such as `/api/DASHBOARD`) is
   `403 { error: { code: 'FORBIDDEN', message: 'You do not have permission to do this.' } }`.

@@ -5,7 +5,7 @@ import type { Parcel } from '../parcels/parcels.types.js';
 import { toTripsheet, TRIP_COLUMNS, type TripRow } from './tripsheets.mapper.js';
 import type { TripListQuery } from './tripsheets.schema.js';
 import { tripPagination } from './tripsheets.schema.js';
-import type { AssignInput, AssignResult, Tripsheet, TripRowWithVehicle, TripUpdateInput, TripWithParcel, VehicleTripRow } from './tripsheets.types.js';
+import type { AssignInput, AssignResult, DriverOption, Tripsheet, TripRowWithVehicle, TripUpdateInput, TripWithParcel, VehicleTripRow } from './tripsheets.types.js';
 
 export interface TripsheetsRepository {
   list(q: TripListQuery): Promise<{ rows: Tripsheet[]; total: number }>;
@@ -17,6 +17,8 @@ export interface TripsheetsRepository {
   updateTrip(input: TripUpdateInput): Promise<number>;
   /** Parcels with parcel_status 1, newest first. */
   unassignedParcels(): Promise<Parcel[]>;
+  /** Employees that have a driver login (emp_password role 'driver'), by name. */
+  drivers(): Promise<DriverOption[]>;
   vehicleExists(id: number): Promise<boolean>;
   /** Raw rows (one per tripsheet row) for the per-vehicle totals. */
   vehicleTripRows(): Promise<VehicleTripRow[]>;
@@ -79,6 +81,15 @@ export function createMySqlTripsheetsRepository(db: Db): TripsheetsRepository {
         `SELECT ${PARCEL_COLUMNS} FROM parcel WHERE parcel_status = '1' ORDER BY parcel_id DESC`,
       );
       return rows.map(toParcel);
+    },
+
+    async drivers() {
+      const rows = await db.query<{ emp_id: number; name: string }>(
+        `SELECT e.emp_id, TRIM(CONCAT(TRIM(e.fname), ' ', TRIM(e.lname))) AS name
+         FROM emp_password ep JOIN employee e ON e.emp_id = ep.emp_id
+         WHERE ep.role = 'driver' ORDER BY name`,
+      );
+      return rows.map((x) => ({ id: Number(x.emp_id), name: x.name }));
     },
 
     async vehicleExists(id) {

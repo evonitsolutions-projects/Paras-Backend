@@ -12,6 +12,7 @@ export const TRIP_ASSIGNER_ALLOWED: ReadonlySet<string> = new Set([
   'POST /auth/logout',
   'GET /dashboard/today',
   'GET /tripsheets/unassigned',
+  'GET /tripsheets/drivers',
   'GET /vehicles/available',
   'POST /tripsheets',
   'POST /auth/change-password',

@@ -17,6 +17,8 @@ export function tripsheetsRoutes(c: Container): Router {
   r.put('/trip', validate({ body: tripUpdateSchema }), asyncHandler(ctl.updateTrip));
   r.get('/vehicles', asyncHandler(ctl.vehicleTotals));
   r.get('/unassigned', asyncHandler(ctl.unassigned));
+  /** Drivers for the trip form's picker (so driverName matches the employee and the driver app finds the trip). */
+  r.get('/drivers', asyncHandler(ctl.drivers));
   r.get('/vehicle/:vehicleId', validate({ params: vehicleParams, query: rangeQuery }), asyncHandler(ctl.byVehicle));
   /** Cancel = delete the row and put the parcel back to unassigned. */
   r.delete('/:id', validate({ params: idParams }), asyncHandler(ctl.cancel));

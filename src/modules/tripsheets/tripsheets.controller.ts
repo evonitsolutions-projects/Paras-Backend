@@ -14,6 +14,9 @@ export function createTripsheetsController(c: Container) {
     async unassigned(_req: Request, res: Response) {
       ok(res, await c.services.tripsheets.unassigned());
     },
+    async drivers(_req: Request, res: Response) {
+      ok(res, await c.services.tripsheets.drivers());
+    },
     async byVehicle(req: Request, res: Response) {
       const { vehicleId } = req.params as unknown as { vehicleId: number };
       const { from, to } = req.query as RangeQuery;

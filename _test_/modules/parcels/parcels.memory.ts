@@ -9,17 +9,19 @@ export interface MemoryDb {
   parcels: Parcel[];
   trips: TripRecord[];
   vehicles: MemoryVehicle[];
+  drivers: { id: number; name: string }[];
   nextParcelId: number;
   nextTripId: number;
 }
 
-export function createMemoryDb(seed: { parcels?: Parcel[]; trips?: TripRecord[]; vehicles?: MemoryVehicle[] } = {}): MemoryDb {
+export function createMemoryDb(seed: { parcels?: Parcel[]; trips?: TripRecord[]; vehicles?: MemoryVehicle[]; drivers?: { id: number; name: string }[] } = {}): MemoryDb {
   const parcels = (seed.parcels ?? []).map((p) => ({ ...p }));
   const trips = (seed.trips ?? []).map((t) => ({ ...t }));
   return {
     parcels,
     trips,
     vehicles: (seed.vehicles ?? []).map((v) => ({ ...v })),
+    drivers: (seed.drivers ?? []).map((d) => ({ ...d })),
     nextParcelId: Math.max(0, ...parcels.map((p) => p.id)) + 1,
     nextTripId: Math.max(0, ...trips.map((t) => t.id)) + 1,
   };
