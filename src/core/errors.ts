@@ -53,6 +53,12 @@ export class PayloadTooLargeError extends AppError {
   }
 }
 
+export class TooManyRequestsError extends AppError {
+  constructor(message = 'Too many attempts. Please try again later.') {
+    super(429, 'TOO_MANY_REQUESTS', message);
+  }
+}
+
 export class ValidationError extends AppError {
   constructor(message = 'Validation failed', details?: FieldIssue[]) {
     super(422, 'VALIDATION_ERROR', message, details);

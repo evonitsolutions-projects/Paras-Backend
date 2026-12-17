@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { Container } from '../../container.js';
 import { asyncHandler } from '../../core/http.js';
+import { createRateLimiter } from '../../core/rateLimit.js';
 import { validate } from '../../core/validate.js';
 import { createAuthController } from './auth.controller.js';
 import { changePasswordSchema, loginSchema } from './auth.schema.js';
@@ -18,7 +19,9 @@ import { changePasswordSchema, loginSchema } from './auth.schema.js';
 export function authRoutes(c: Container): Router {
   const r = Router();
   const ctl = createAuthController(c);
-  r.post('/login', validate({ body: loginSchema }), asyncHandler(ctl.login));
+  // 20 tries per 15 minutes per address; off under test (many logins per run).
+  const loginLimit = c.env.NODE_ENV === 'test' ? [] : [createRateLimiter({ max: 20, windowMs: 15 * 60_000 })];
+  r.post('/login', ...loginLimit, validate({ body: loginSchema }), asyncHandler(ctl.login));
   r.post('/logout', asyncHandler(ctl.logout));
   r.post('/change-password', c.requireAuth, validate({ body: changePasswordSchema }), asyncHandler(ctl.changePassword));
   r.get('/me', c.requireAuth, asyncHandler(ctl.me));
