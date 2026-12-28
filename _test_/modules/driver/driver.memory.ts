@@ -11,6 +11,9 @@ export interface MemoryTrip {
   toAddress?: string;
   consignee?: string;
   total: number;
+  hamali1?: string;
+  hamali2?: string;
+  hamaliCharge?: number;
   /** 1 = To Pay, 2 = Paid */
   status?: 1 | 2;
 }
@@ -43,6 +46,7 @@ export function createMemoryDriverDb(seed: Partial<MemoryDriverDb> = {}): Memory
       other_charges: '0', total_amount: String(t.total), amt_pending: st?.amtPending ?? String(t.total), amt_paid: st?.amtPaid ?? '0',
       status_of_amount: st?.status ?? String(t.status ?? 1), parcel_status: '2', invoice: '',
       assigned_date: t.assignedDate, vehicle_no: t.vehicleNo ?? 'KA01', to_address: t.toAddress ?? 'Main road', collected,
+      hamali1: t.hamali1 ?? '', hamali2: t.hamali2 ?? '', hamali_charge: String(t.hamaliCharge ?? 0),
     };
   };
   const mine = (key: string) => db.trips.filter((t) => driverKey(t.driverName, '') === key);

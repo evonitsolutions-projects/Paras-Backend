@@ -16,8 +16,9 @@ export interface TripsheetsService {
   /** Replaces the shared fields of one trip. 404 when the vehicle has no rows on that date. */
   updateTrip(input: TripUpdateInput): Promise<Trip>;
   unassigned(): Promise<Parcel[]>;
-  /** Drivers offered on the trip form (employees with a driver login). */
-  drivers(): Promise<DriverOption[]>;
+  /** Drivers offered on the trip form (position Driver, or a driver login). */
+  drivers(search?: string): Promise<DriverOption[]>;
+  employees(search?: string): Promise<DriverOption[]>;
   assign(input: AssignInput): Promise<AssignResult>;
   cancel(id: number): Promise<{ parcelId: number }>;
 }
@@ -97,7 +98,8 @@ export function createTripsheetsService(ctx: ServiceContext): TripsheetsService 
     },
 
     unassigned: () => repo.unassignedParcels(),
-    drivers: () => repo.drivers(),
+    drivers: (search) => repo.drivers(search),
+    employees: (search) => repo.employees(search),
 
     async assign(input) {
       if (!(await repo.vehicleExists(input.vehicleId))) throw new NotFoundError('Vehicle not found');

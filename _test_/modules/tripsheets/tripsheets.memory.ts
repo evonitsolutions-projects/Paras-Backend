@@ -4,6 +4,13 @@ import { createMemoryDb, type MemoryDb } from '../parcels/parcels.memory.js';
 
 export type TripRecord = Tripsheet;
 
+/** Same contract as the SQL: case-insensitive contains, sorted by name, at most 50 when searching. */
+function byName(list: { id: number; name: string }[], search?: string) {
+  const term = search?.trim().toLowerCase();
+  const rows = list.filter((d) => !term || d.name.toLowerCase().includes(term)).map((d) => ({ ...d })).sort((a, b) => a.name.localeCompare(b.name));
+  return term ? rows.slice(0, 50) : rows;
+}
+
 export function createMemoryTripsheetsRepository(db: MemoryDb = createMemoryDb()): TripsheetsRepository & { db: MemoryDb } {
   return {
     db,
@@ -38,8 +45,11 @@ export function createMemoryTripsheetsRepository(db: MemoryDb = createMemoryDb()
     async unassignedParcels() {
       return db.parcels.filter((p) => p.parcelStatus === 1).sort((a, b) => b.id - a.id).map((p) => ({ ...p }));
     },
-    async drivers() {
-      return db.drivers.map((d) => ({ ...d })).sort((a, b) => a.name.localeCompare(b.name));
+    async employees(search) {
+      return byName([...db.drivers, ...(db.helpers ?? [])], search);
+    },
+    async drivers(search) {
+      return byName(db.drivers, search);
     },
     async vehicleExists(id) {
       return db.vehicles.some((v) => v.id === id);

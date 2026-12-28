@@ -30,6 +30,10 @@ export type DriverParcelRow = ParcelRow & {
   vehicle_no: string | null;
   to_address: string | null;
   collected: string | number | null;
+  /** The trip's hamali workers and charge (same on every row of one vehicle and date). */
+  hamali1?: string | null;
+  hamali2?: string | null;
+  hamali_charge?: string | number | null;
 };
 
 export interface DriverPaymentRecord {
@@ -65,6 +69,9 @@ export interface DriverParcel {
   consigneePhone1: string;
   toCity: string;
   toAddress: string;
+  /** Hamali workers and charge of the trip this parcel is on. */
+  hamali: string[];
+  hamaliCharge: number;
   material: string;
   noOfPackage: string;
   total: number;
@@ -99,6 +106,9 @@ export interface DriverTrip {
   dueAmount: number;
   /** Destinations in order of first appearance (lowest LR first). */
   route: DriverStop[];
+  /** Hamali workers (names from the employee list) and what the trip pays for hamali. */
+  hamali: string[];
+  hamaliCharge: number;
 }
 
 export interface DriverDashboard {

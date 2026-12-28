@@ -14,7 +14,7 @@ export interface Tripsheet {
   hamaliCharge: number;
 }
 
-/** A driver the trip form can pick: an employee that has a driver login. `name` is what trips store in driverName. */
+/** A driver the trip form can pick: an employee with position Driver or a driver login. `name` is what trips store in driverName. */
 export interface DriverOption {
   id: number;
   name: string;

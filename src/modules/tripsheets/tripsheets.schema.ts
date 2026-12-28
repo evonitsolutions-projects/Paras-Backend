@@ -24,6 +24,10 @@ const optionalDate = z.preprocess((v) => (v === '' ? undefined : v), isoDate.opt
 
 export const vehicleParams = z.object({ vehicleId: idSchema });
 /** from/to default to today (view_vehicle_all_parcel opens on today..today). */
+/** `?q=` on the driver / employee pickers: a name fragment typed by the user (empty = no filter). */
+export const nameSearchQuery = z.object({ q: z.string().trim().max(60).optional() });
+export type NameSearch = z.infer<typeof nameSearchQuery>;
+
 export const rangeQuery = z.object({ from: optionalDate, to: optionalDate });
 export type RangeQuery = z.infer<typeof rangeQuery>;
 

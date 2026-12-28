@@ -24,7 +24,7 @@ export const driverKey = (firstName: string, lastName: string): string => `${fir
 const TRIP_DRIVER = "REPLACE(REPLACE(LOWER(TRIM(at.driverName)), '   ', ' '), '  ', ' ')";
 
 const SELECT_PARCEL =
-  `SELECT at.assigned_date, v.vehicle_no, p.to_address, ${parcelColumns('p')},
+  `SELECT at.assigned_date, at.hamali1, at.hamali2, at.hamali_charge, v.vehicle_no, p.to_address, ${parcelColumns('p')},
           COALESCE((SELECT SUM(dp.amount) FROM driver_payment dp WHERE dp.parcel_id = p.parcel_id), 0) AS collected
    FROM add_tripsheet at
    JOIN parcel p ON p.parcel_id = at.fk_parcel_id

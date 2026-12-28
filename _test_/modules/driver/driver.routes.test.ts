@@ -231,7 +231,23 @@ describe('GET /api/driver/dashboard', () => {
       {
         date: ymd(today), vehicleNo: 'KA22B2222', parcels: 3, delivered: 1, dueAmount: 150,
         route: [{ city: 'BAILUR', parcels: 2, due: 100 }, { city: 'ALNAVAR', parcels: 1, due: 50 }],
+        hamali: [], hamaliCharge: 0,
       },
     ]);
+  });
+
+  it('shows the trip\'s hamali workers and charge', async () => {
+    const t = setup();
+    const api = await driverAgent(t);
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    t.db.trips.push(
+      { driverName: 'Umesh Patil', assignedDate: today, vehicleNo: 'KA22B2222', parcelId: 11, total: 100, hamali1: 'BASU HAMAL', hamali2: '', hamaliCharge: 350 },
+      { driverName: 'Umesh Patil', assignedDate: today, vehicleNo: 'KA22B2222', parcelId: 12, total: 50, hamali1: 'BASU HAMAL', hamali2: '', hamaliCharge: 350 },
+    );
+    const res = await api.get('/api/driver/dashboard').expect(200);
+    expect(res.body.trips[0]).toMatchObject({ hamali: ['BASU HAMAL'], hamaliCharge: 350 });
+    const parcels = await api.get('/api/driver/parcels').expect(200);
+    expect(JSON.stringify(parcels.body)).toContain('"hamaliCharge":350');
   });
 });

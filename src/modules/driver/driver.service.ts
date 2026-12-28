@@ -64,6 +64,8 @@ function buildTrips(list: DriverParcel[], date: string): DriverTrip[] {
       delivered: rows.filter((p) => p.paid).length,
       dueAmount: round2(rows.reduce((n, p) => n + p.due, 0)),
       route: [...stops.values()],
+      hamali: rows[0]?.hamali ?? [],
+      hamaliCharge: rows[0]?.hamaliCharge ?? 0,
     };
   });
 }
@@ -85,6 +87,8 @@ function toDriverParcel(r: DriverParcelRow): DriverParcel {
     consigneePhone1: p.consigneePhone1,
     toCity: p.toCity,
     toAddress: (r.to_address ?? '').trim(),
+    hamali: [r.hamali1, r.hamali2].map((n) => (n ?? '').trim()).filter(Boolean),
+    hamaliCharge: round2(toNumber(r.hamali_charge)),
     material: p.material,
     noOfPackage: p.noOfPackage,
     total: p.total,
