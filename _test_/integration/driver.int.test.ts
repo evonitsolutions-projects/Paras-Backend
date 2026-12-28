@@ -12,6 +12,8 @@ describe.skipIf(!RUN_DB_TESTS)('driver repository (MySQL)', () => {
   const first = `Drv${tag}`;
   const last = 'Tester';
   const username = `drv-${tag}@example.test`;
+  let deptId = 0;
+  let positionId = 0;
   let empId = 0;
   let loginId = 0;
   let vehicleId = 0;
@@ -20,10 +22,13 @@ describe.skipIf(!RUN_DB_TESTS)('driver repository (MySQL)', () => {
 
   beforeAll(async () => {
     db = createIntegrationDb();
+    // A fresh database (CI) has no department or position rows to point at, so make our own.
+    deptId = (await db.exec('INSERT INTO department (dept_name) VALUES (?)', [`DRV-${tag}`.slice(0, 40)])).insertId;
+    positionId = (await db.exec('INSERT INTO `position` (position_name, per_day_salary) VALUES (?, ?)', [`DRV-${tag}`.slice(0, 40), '1'])).insertId;
     const e = await db.exec(
       `INSERT INTO employee (fname, lname, address, email, dob, contact_number, join_date, monthly_salary, dept_id, position_id, pan, licence, username, password)
-       VALUES (?, ?, 'Addr', ?, '1990-01-01', '9000000000', '2030-01-01', '1', 1, 1, '', '', ?, 'x')`,
-      [first, last, username, username],
+       VALUES (?, ?, 'Addr', ?, '1990-01-01', '9000000000', '2030-01-01', '1', ?, ?, '', '', ?, 'x')`,
+      [first, last, username, deptId, positionId, username],
     );
     empId = e.insertId;
     const l = await db.exec('INSERT INTO emp_password (emp_id, username, password, role) VALUES (?, ?, ?, ?)', [empId, username, 'x', 'driver']);
@@ -51,6 +56,8 @@ describe.skipIf(!RUN_DB_TESTS)('driver repository (MySQL)', () => {
     await cleanup(db, [vehicleId], consignor);
     await db.exec('DELETE FROM emp_password WHERE id = ?', [loginId]);
     await db.exec('DELETE FROM employee WHERE emp_id = ?', [empId]);
+    await db.exec('DELETE FROM `position` WHERE position_id = ?', [positionId]);
+    await db.exec('DELETE FROM department WHERE dept_id = ?', [deptId]);
     await db.close();
   });
 
