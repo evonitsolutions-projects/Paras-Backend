@@ -8,6 +8,7 @@ import { createContainer, type Container, type Repos } from '../../src/container
 import { AUTH_COOKIE } from '../../src/core/auth.js';
 import type { Role } from '../../src/core/roles.js';
 import { createMemoryAdminRepository } from '../modules/auth/auth.memory.js';
+import { createMemoryAuditRepository } from '../modules/audit/audit.memory.js';
 
 export const TEST_ADMIN = { id: 1, email: 'admin@example.test', password: 'test-password', role: 'admin' } as const;
 /** A `trip_assigner` user (mobile app). Seeded next to TEST_ADMIN in the default admin repository. */
@@ -55,7 +56,7 @@ export function buildTestApp(opts: TestAppOptions = {}): TestApp {
     createMemoryAdminRepository(
       [TEST_ADMIN, TEST_ASSIGNER].map((u) => ({ id: u.id, username: u.email, password: bcrypt.hashSync(u.password, 4), role: u.role })),
     );
-  const container = createContainer({ env, repos: { ...opts.repos, admin } });
+  const container = createContainer({ env, repos: { audit: createMemoryAuditRepository(), ...opts.repos, admin } });
   const app = createApp(container);
   return { app, container, env, agent: (creds) => loginAgent(app, creds) };
 }

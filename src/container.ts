@@ -40,6 +40,8 @@ import { createMySqlReportsRepository, type ReportsRepository } from './modules/
 import { createReportsService, type ReportsService } from './modules/reports/reports.service.js';
 import { createMySqlDriverRepository, type DriverRepository } from './modules/driver/driver.repository.js';
 import { createDriverService, type DriverService } from './modules/driver/driver.service.js';
+import { createMySqlAuditRepository, type AuditRepository } from './modules/audit/audit.repository.js';
+import { createAuditService, type AuditService } from './modules/audit/audit.service.js';
 import { createMySqlLookupRepository, type LookupRepository } from './modules/lookup/lookup.repository.js';
 import { createLookupService, type LookupService } from './modules/lookup/lookup.service.js';
 
@@ -69,6 +71,7 @@ export interface Repos {
   reports: ReportsRepository;
   lookup: LookupRepository;
   driver: DriverRepository;
+  audit: AuditRepository;
 }
 
 export interface Services {
@@ -91,6 +94,7 @@ export interface Services {
   reports: ReportsService;
   lookup: LookupService;
   driver: DriverService;
+  audit: AuditService;
 }
 
 /** What every create<Name>Service(ctx) receives. */
@@ -139,6 +143,7 @@ const mysqlRepos: RepoFactories = {
   reports: createMySqlReportsRepository,
   lookup: createMySqlLookupRepository,
   driver: createMySqlDriverRepository,
+  audit: createMySqlAuditRepository,
 };
 
 /** Placeholder for a repository a test did not supply: any method access fails loudly. */
@@ -186,6 +191,7 @@ export function createContainer(deps: ContainerDeps): Container {
     reports: createReportsService(ctx),
     lookup: createLookupService(ctx),
     driver: createDriverService(ctx),
+    audit: createAuditService(ctx),
   };
 
   return { ...ctx, ...(db ? { db } : {}), services, requireAuth: requireAuth(tokens) };

@@ -8,14 +8,17 @@ export function createReportsController(c: Container) {
   const range = (req: Request) => req.query as unknown as RangeQuery;
   const named = (req: Request) => req.query as unknown as NameRangeQuery;
   const dest = (req: Request) => req.query as unknown as DestinationQuery;
+  /** A manager's Day Book covers only the parcels they entered; everyone else who may call it sees all. */
+  const ownParcelIds = async (req: Request) =>
+    req.user?.role === 'manager' ? c.services.audit.createdIds('parcel', req.user.id) : undefined;
   return {
     async dayBook(req: Request, res: Response) {
       const { from, to } = range(req);
-      ok(res, await s.dayBook(from, to));
+      ok(res, await s.dayBook(from, to, await ownParcelIds(req)));
     },
     async dayBookParcels(req: Request, res: Response) {
       const { from, to } = range(req);
-      ok(res, await s.dayBookParcels(from, to));
+      ok(res, await s.dayBookParcels(from, to, await ownParcelIds(req)));
     },
     async tripsheets(req: Request, res: Response) {
       const { from, to } = range(req);

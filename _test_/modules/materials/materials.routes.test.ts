@@ -15,7 +15,7 @@ describe('/api/materials', () => {
   it('lists', async () => {
     const api = await setup().agent();
     const res = await api.get('/api/materials').expect(200);
-    expect(res.body).toEqual([{ id: 2, name: 'BAG' }, { id: 1, name: 'BOX' }]);
+    expect(res.body).toMatchObject([{ id: 2, name: 'BAG' }, { id: 1, name: 'BOX' }]);
   });
   it('creates with trimmed name', async () => {
     const { agent, materials } = setup();

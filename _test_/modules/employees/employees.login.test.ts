@@ -23,6 +23,9 @@ describe('loginRoleFor', () => {
     expect(loginRoleFor('DRIVER', 'HAMAL')).toBe('driver');
     expect(loginRoleFor('VEHICLE STAFF', 'DRIVER')).toBe('driver');
     expect(loginRoleFor('Trip Sheet Assigner', 'DRIVER')).toBe('trip_assigner');
+    expect(loginRoleFor('OFFICE', 'Manager')).toBe('manager');
+    expect(loginRoleFor('Branch Manager', 'HELPER')).toBe('manager');
+    expect(loginRoleFor('DRIVER', 'Manager')).toBe('driver');
     expect(loginRoleFor('OFFICE', 'MANEGER')).toBeNull();
   });
 });

@@ -16,22 +16,26 @@ export interface ParcelsRepository {
 
 const escapeLike = (term: string) => term.replace(/[\\%_]/g, (c) => `\\${c}`);
 
+type Param = string | number[];
+
 /** parcel_server.php: a non-empty search ignores the date range; otherwise from/to filter parcel_date. */
-function whereClause(q: ParcelListQuery): { sql: string; params: string[] } {
+function whereClause(q: ParcelListQuery): { sql: string; params: Param[] } {
+  const parts: string[] = [];
+  const params: Param[] = [];
   const search = q.search?.trim();
   if (search) {
     const like = `%${escapeLike(search)}%`;
-    return {
-      sql:
-        'WHERE (CAST(parcel_id AS CHAR) LIKE ? OR material LIKE ? OR from_full_name LIKE ? OR to_full_name LIKE ? ' +
+    parts.push(
+      '(CAST(parcel_id AS CHAR) LIKE ? OR material LIKE ? OR from_full_name LIKE ? OR to_full_name LIKE ? ' +
         'OR from_address LIKE ? OR to_place_name LIKE ?)',
-      params: [like, like, like, like, like, like],
-    };
+    );
+    params.push(like, like, like, like, like, like);
+  } else {
+    if (q.from) { parts.push('parcel_date >= ?'); params.push(q.from); }
+    if (q.to) { parts.push('parcel_date <= ?'); params.push(q.to); }
   }
-  const parts: string[] = [];
-  const params: string[] = [];
-  if (q.from) { parts.push('parcel_date >= ?'); params.push(q.from); }
-  if (q.to) { parts.push('parcel_date <= ?'); params.push(q.to); }
+  // A manager's own parcels only; an empty list matches nothing.
+  if (q.ids) { parts.push(q.ids.length ? 'parcel_id IN (?)' : '1 = 0'); if (q.ids.length) params.push(q.ids); }
   return { sql: parts.length ? `WHERE ${parts.join(' AND ')}` : '', params };
 }
 

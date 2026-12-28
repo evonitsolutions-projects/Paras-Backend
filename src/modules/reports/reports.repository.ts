@@ -7,7 +7,7 @@ import type { ReportVehicle, TripLineRow } from './reports.types.js';
 /** Read-only queries for the reports. Dates are inclusive ('YYYY-MM-DD'). */
 export interface ReportsRepository {
   /** parcel_date in range, in id order. */
-  parcelsInRange(from: string, to: string): Promise<Parcel[]>;
+  parcelsInRange(from: string, to: string, ids?: number[]): Promise<Parcel[]>;
   /** Exact consignor name + parcel_date in range, in id order. */
   parcelsByConsignor(name: string, from: string, to: string): Promise<Parcel[]>;
   /** parcel_date in range and to_place_name in places (no tripsheet needed), in id order. */
@@ -18,11 +18,16 @@ export interface ReportsRepository {
 }
 
 export function createMySqlReportsRepository(db: Db): ReportsRepository {
-  const parcels = async (where: string, params: (string | string[])[]) =>
+  const parcels = async (where: string, params: (string | number[] | string[])[]) =>
     (await db.query<ParcelRow>(`SELECT ${PARCEL_COLUMNS} FROM parcel WHERE ${where} ORDER BY parcel_id`, params)).map(toParcel);
 
   return {
-    parcelsInRange: (from, to) => parcels('parcel_date BETWEEN ? AND ?', [from, to]),
+    parcelsInRange: (from, to, ids) =>
+      ids && ids.length === 0
+        ? Promise.resolve([])
+        : ids
+          ? parcels('parcel_date BETWEEN ? AND ? AND parcel_id IN (?)', [from, to, ids])
+          : parcels('parcel_date BETWEEN ? AND ?', [from, to]),
 
     parcelsByConsignor: (name, from, to) => parcels('from_full_name = ? AND parcel_date BETWEEN ? AND ?', [name, from, to]),
 

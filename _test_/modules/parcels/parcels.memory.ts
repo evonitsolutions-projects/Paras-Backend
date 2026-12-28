@@ -48,11 +48,13 @@ export function createMemoryParcelsRepository(db: MemoryDb = createMemoryDb()): 
     async list(q: ParcelListQuery) {
       const needle = q.search?.trim().toLowerCase();
       let rows = db.parcels.filter((p) => {
+        if (q.ids && !q.ids.includes(p.id)) return false;
         if (needle) {
           return [String(p.id), p.material, p.consignorName, p.consigneeName, p.consignorAddress, p.toCity].some((s) =>
             s.toLowerCase().includes(needle),
           );
         }
+        if (q.ids && !q.ids.includes(p.id)) return false;
         if (q.from && p.date < q.from) return false;
         if (q.to && p.date > q.to) return false;
         return true;

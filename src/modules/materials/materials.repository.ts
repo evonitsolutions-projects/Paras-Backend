@@ -4,6 +4,7 @@ import type { Material, MaterialInput } from './materials.types.js';
 export interface MaterialsRepository {
   list(): Promise<Material[]>;
   create(input: MaterialInput): Promise<number>;
+  update(id: number, input: MaterialInput): Promise<boolean>;
   remove(id: number): Promise<boolean>;
 }
 
@@ -15,6 +16,9 @@ export function createMySqlMaterialsRepository(db: Db): MaterialsRepository {
     },
     async create(i) {
       return (await db.exec('INSERT INTO add_material (material_name) VALUES (?)', [i.name])).insertId;
+    },
+    async update(id, i) {
+      return (await db.exec('UPDATE add_material SET material_name = ? WHERE id = ?', [i.name, id])).affectedRows > 0;
     },
     async remove(id) {
       return (await db.exec('DELETE FROM add_material WHERE id = ?', [id])).affectedRows > 0;

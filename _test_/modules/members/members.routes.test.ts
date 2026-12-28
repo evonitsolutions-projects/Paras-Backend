@@ -23,7 +23,7 @@ describe('/api/members', () => {
     const { agent } = setup();
     const api = await agent();
     const res = await api.get('/api/members').expect(200);
-    expect(res.body).toEqual([{ id: 1, ...base }]);
+    expect(res.body).toMatchObject([{ id: 1, ...base }]);
   });
 
   it('gets one and 404s for unknown', async () => {

@@ -8,8 +8,9 @@ import type {
 } from './reports.types.js';
 
 export interface ReportsService {
-  dayBook(from: string, to: string): Promise<DayBookSummary>;
-  dayBookParcels(from: string, to: string): Promise<DayBookDetail>;
+  /** `ids` narrows the book to those parcels (a manager's own); leave it out for everything. */
+  dayBook(from: string, to: string, ids?: number[]): Promise<DayBookSummary>;
+  dayBookParcels(from: string, to: string, ids?: number[]): Promise<DayBookDetail>;
   tripsheetSummaries(from: string, to: string): Promise<{ from: string; to: string; rows: VehicleTripSummary[] }>;
   tripDetail(vehicleId: number, from: string, to: string): Promise<TripDetail>;
   individual(name: string, from: string, to: string): Promise<IndividualReport>;
@@ -55,8 +56,8 @@ export function createReportsService(ctx: ServiceContext): ReportsService {
   }
 
   return {
-    async dayBook(from, to) {
-      const rows = await repo.parcelsInRange(from, to);
+    async dayBook(from, to, ids) {
+      const rows = await repo.parcelsInRange(from, to, ids);
       return {
         from, to,
         totalParcels: rows.length,
@@ -65,8 +66,8 @@ export function createReportsService(ctx: ServiceContext): ReportsService {
       };
     },
 
-    async dayBookParcels(from, to) {
-      const rows = await repo.parcelsInRange(from, to);
+    async dayBookParcels(from, to, ids) {
+      const rows = await repo.parcelsInRange(from, to, ids);
       return {
         from, to, rows,
         totals: { count: rows.length, packages: sum(rows, (p) => packageCount(p.noOfPackage)), amount: sum(rows, (p) => p.total) },

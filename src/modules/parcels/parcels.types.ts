@@ -50,6 +50,10 @@ export interface ParcelListQuery {
   from?: string | undefined;
   to?: string | undefined;
   search?: string | undefined;
+  /** Set by the service for a manager: only these parcels. Never read from the request. */
+  ids?: number[] | undefined;
+  /** Managers only: 'all' lists every manager's parcels. */
+  scope?: 'mine' | 'all' | undefined;
   page: number;
   limit: number;
   sort: ParcelSortKey;

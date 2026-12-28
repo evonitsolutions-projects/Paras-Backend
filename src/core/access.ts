@@ -49,6 +49,38 @@ export const DRIVER_ALLOWED_PATTERNS: ReadonlyArray<{ method: string; path: RegE
   { method: 'GET', path: /^\/driver\/payments\/[0-9]+\/screenshot$/, label: 'GET /driver/payments/:id/screenshot' },
 ];
 
+/**
+ * A manager (web app): parcels and the Day Book report, plus the lookups the parcel form needs. The parcel and Day Book
+ * services narrow every result to the parcels that manager entered. No tripsheets, vehicles, HR, SMS, other reports or audit log.
+ */
+export const MANAGER_ALLOWED: ReadonlySet<string> = new Set([
+  'GET /auth/me',
+  'POST /auth/logout',
+  'POST /auth/change-password',
+  'GET /parcels',
+  'POST /parcels',
+  'GET /members',
+  'POST /members',
+  'GET /materials',
+  'POST /materials',
+  'GET /cities',
+  'POST /cities',
+  'GET /reports/daybook',
+  'GET /reports/daybook/parcels',
+]);
+
+/** Manager routes with an id segment (digits only, anchored). */
+export const MANAGER_ALLOWED_PATTERNS: ReadonlyArray<{ method: string; path: RegExp; label: string }> = [
+  { method: 'GET', path: /^\/parcels\/[0-9]+$/, label: 'GET /parcels/:id' },
+  { method: 'PUT', path: /^\/parcels\/[0-9]+$/, label: 'PUT /parcels/:id' },
+  { method: 'DELETE', path: /^\/parcels\/[0-9]+$/, label: 'DELETE /parcels/:id' },
+  // Shared with every manager: any manager may add and edit, nobody but an admin deletes.
+  { method: 'PUT', path: /^\/cities\/[0-9]+$/, label: 'PUT /cities/:id' },
+  { method: 'GET', path: /^\/members\/[0-9]+$/, label: 'GET /members/:id' },
+  { method: 'PUT', path: /^\/members\/[0-9]+$/, label: 'PUT /members/:id' },
+  { method: 'PUT', path: /^\/materials\/[0-9]+$/, label: 'PUT /materials/:id' },
+];
+
 const forbidden = () => new ForbiddenError('You do not have permission to do this.');
 
 /**
@@ -63,6 +95,10 @@ export const authorizeRole: RequestHandler = (req, _res, next) => {
   if (role === 'driver') {
     if (DRIVER_ALLOWED.has(`${req.method} ${path}`)) return next();
     if (DRIVER_ALLOWED_PATTERNS.some((p) => p.method === req.method && p.path.test(path))) return next();
+  }
+  if (role === 'manager') {
+    if (MANAGER_ALLOWED.has(`${req.method} ${path}`)) return next();
+    if (MANAGER_ALLOWED_PATTERNS.some((p) => p.method === req.method && p.path.test(path))) return next();
   }
   if (role === 'trip_assigner') {
     if (TRIP_ASSIGNER_ALLOWED.has(`${req.method} ${path}`)) return next();

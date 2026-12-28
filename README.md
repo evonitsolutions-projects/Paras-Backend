@@ -17,6 +17,7 @@ mysql -uroot parasroadslines_db < migrations/002_group_members_and_parcel_widths
 mysql -uroot parasroadslines_db < migrations/003_admin_role.sql   # admin.role
 mysql -uroot parasroadslines_db < migrations/004_emp_password.sql  # admin -> emp_password; REQUIRED for this version
 mysql -uroot parasroadslines_db < migrations/005_driver_payment.sql  # new table driver_payment (driver app); REQUIRED for /api/driver
+mysql -uroot parasroadslines_db < migrations/006_audit_log.sql     # new table audit_log (manager change log); REQUIRED for managers and /api/audit
 npm run db:hash-admin                 # hashes plaintext passwords; the PHP login then stops working for them
 npm run dev                   # http://localhost:4000/api/health
 ```
@@ -46,7 +47,7 @@ To run the API on the host against the compose DB, set `DB_PORT=3307` and `DB_PA
 | `npm test` | vitest (watch); `npm test -- --run` for a single run |
 | `npm run test:int` | repository integration tests against the MySQL in `.env` (`RUN_DB_TESTS=1`) |
 | `npm run db:hash-admin` | one-time bcrypt of plaintext `admin.password` values (idempotent) |
-| `npm run db:create-user -- --username <u> --role <admin\|trip_assigner\|driver> [--emp-id <id>]` | create a login user with a role; password from `NEW_USER_PASSWORD` or a hidden prompt (never argv), bcrypt-hashed; `--emp-id` required unless admin; refuses an existing username |
+| `npm run db:create-user -- --username <u> --role <admin\|trip_assigner\|driver\|manager> [--emp-id <id>]` | create a login user with a role; password from `NEW_USER_PASSWORD` or a hidden prompt (never argv), bcrypt-hashed; `--emp-id` required unless admin; refuses an existing username |
 
 ## Environment variables
 
@@ -79,7 +80,7 @@ src/
                http.ts      asyncHandler, ok/created/noContent, idParams, parseId
                validate.ts  validate({ body, query, params }) zod middleware (replaces req.* with parsed data)
                auth.ts      JWT TokenService, AUTH_COOKIE, authCookieOptions, requireAuth (sets req.user = { id, email, role })
-               roles.ts     ROLES ('admin' | 'trip_assigner' | 'driver'), roleSchema, isRole: the single list of roles
+               roles.ts     ROLES ('admin' | 'trip_assigner' | 'driver' | 'manager'), roleSchema, isRole: the single list of roles
                access.ts    authorizeRole + TRIP_ASSIGNER_ALLOWED (route allow-list per role)
                dates.ts     localYmd: server-local YYYY-MM-DD
                upload.ts    createUpload (multer, ext+mime allow-list, size limit, random names), resolveUploadPath
@@ -130,6 +131,7 @@ All login passwords live in `emp_password` (migration `004_emp_password.sql`, th
 | `admin` | NULL (not an employee) | everything |
 | `trip_assigner` | `employee.emp_id` | the mobile app routes |
 | `driver` | `employee.emp_id` | `me`, `logout`, `change-password` and the driver app routes under `/api/driver` (below) |
+| `manager` | `employee.emp_id` | the web app, limited to parcels, the Day Book report and the parcel form lookups (below) |
 
 Back up the database, then apply 001, 003 and 004 **before** deploying this version. A read-only view named `admin`
 (admin rows, `username` shown as `email`) keeps the legacy PHP login query working for admins with plaintext passwords.
@@ -137,7 +139,7 @@ Back up the database, then apply 001, 003 and 004 **before** deploying this vers
 Employee logins are managed with the employee, and the server decides them:
 
 - **Role:** a department or position named like `DRIVER` gives a `driver` login, like `Trip Sheet Assigner` a
-  `trip_assigner` login (department first). An existing login keeps its role until either one changes.
+  `trip_assigner` login, like `Manager` a `manager` login (department first). An existing login keeps its role until either one changes.
 - **Username:** the employee's email.
 - **Password:** `POST`/`PUT /api/employees` accept `loginPassword`. No password means no new login, or keeps the
   current one.
@@ -230,3 +232,16 @@ Imports use the `.js` extension (`import { x } from './x.js'`) because the proje
   `docker compose up -d db` and `DB_PORT=3307 DB_PASSWORD=rootpass`). Without `RUN_DB_TESTS=1` these suites are
   reported as **skipped**. Integration tests create uniquely-marked rows and delete them, or use
   `inRolledBackTx` from `_test_/helpers/db.ts`.
+
+## Managers and the activity log
+
+A `manager` signs in on the web app with their email and password. Allowed: parcels (list, add, edit, delete, print), the
+Day Book report, and the member / material / city lists the parcel form needs (`MANAGER_ALLOWED` in `src/core/access.ts`).
+Everything else is 403.
+
+- **Own data only:** a manager sees, edits and deletes only the parcels they entered, and their Day Book counts only those.
+  Another manager's parcel answers 404. Ownership is the manager's `create` row in `audit_log`; the `parcel` table is unchanged.
+- **Log:** `migrations/006_audit_log.sql` adds `audit_log`. Each manager login, parcel create, update (before and after) and
+  delete is written with who, what and when. Admin changes are not logged.
+- **Admin view:** `GET /api/audit?actorId&action&entity&from&to&page&limit` (newest first) and `GET /api/audit/actors`.
+  Admin only; shown in the web app as Activity Log.

@@ -6,8 +6,8 @@ export function createMemoryReportsRepository(db: MemoryDb = createMemoryDb()): 
   const inRange = (d: string, from: string, to: string) => d >= from && d <= to;
   const byId = <T extends { id: number }>(rows: T[]) => [...rows].sort((a, b) => a.id - b.id);
   return {
-    async parcelsInRange(from, to) {
-      return byId(db.parcels.filter((p) => inRange(p.date, from, to))).map((p) => ({ ...p }));
+    async parcelsInRange(from, to, ids) {
+      return byId(db.parcels.filter((p) => inRange(p.date, from, to) && (!ids || ids.includes(p.id)))).map((p) => ({ ...p }));
     },
     async parcelsByConsignor(name, from, to) {
       return byId(db.parcels.filter((p) => p.consignorName === name && inRange(p.date, from, to))).map((p) => ({ ...p }));

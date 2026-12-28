@@ -16,6 +16,7 @@ export function createAuthController(c: Container) {
       const mobile = client === 'mobile';
       const driver = client === 'driver';
       const { user, token } = await c.services.auth.login(email, password, { mobile, driver });
+      if (user.role === 'manager') await c.services.audit.record({ actor: user, action: 'login', entity: 'auth', summary: 'Logged in' });
       res.cookie(AUTH_COOKIE, token, authCookieOptions({ secure, maxAgeMs: c.tokens.expiresInMs }));
       // Native clients cannot use the httpOnly cookie: opt in with `X-Client: mobile` to get the token in the body.
       if (mobile || driver) ok(res, { user, token });

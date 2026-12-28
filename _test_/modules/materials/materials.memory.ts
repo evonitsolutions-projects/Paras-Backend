@@ -8,6 +8,7 @@ export function createMemoryMaterialsRepository(seed: Material[] = []): Material
     rows,
     async list() { return rows.map((r) => ({ ...r })).sort((a, b) => b.id - a.id); },
     async create(input) { const id = next++; rows.push({ id, ...input }); return id; },
+    async update(id, input) { const r = rows.find((x) => x.id === id); if (!r) return false; Object.assign(r, input); return true; },
     async remove(id) { const i = rows.findIndex((x) => x.id === id); if (i < 0) return false; rows.splice(i, 1); return true; },
   };
 }

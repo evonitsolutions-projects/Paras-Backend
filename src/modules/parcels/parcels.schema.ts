@@ -41,6 +41,8 @@ export const parcelListQuery = parcelPagination.schema.extend({
   from: optionalDate,
   to: optionalDate,
   search: z.string().trim().optional(),
+  /** Managers only: `all` also lists the other managers' parcels (default: only their own). Admins ignore it. */
+  scope: z.enum(['mine', 'all']).optional(),
 });
 
 const text = (max: number) => z.string().trim().max(max).default('');
