@@ -28,6 +28,10 @@ export const vehicleParams = z.object({ vehicleId: idSchema });
 export const nameSearchQuery = z.object({ q: z.string().trim().max(60).optional() });
 export type NameSearch = z.infer<typeof nameSearchQuery>;
 
+/** Employee picker: the same `q` plus `position`, e.g. `hamal` lists the employees whose position or department starts with it. */
+export const employeesQuery = nameSearchQuery.extend({ position: z.string().trim().max(40).optional() });
+export type EmployeesQuery = z.infer<typeof employeesQuery>;
+
 export const rangeQuery = z.object({ from: optionalDate, to: optionalDate });
 export type RangeQuery = z.infer<typeof rangeQuery>;
 

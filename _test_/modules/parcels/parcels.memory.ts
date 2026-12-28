@@ -11,7 +11,7 @@ export interface MemoryDb {
   vehicles: MemoryVehicle[];
   drivers: { id: number; name: string }[];
   /** Employees without a driver login (hamali workers). */
-  helpers?: { id: number; name: string }[];
+  helpers?: { id: number; name: string; position?: string }[];
   nextParcelId: number;
   nextTripId: number;
 }

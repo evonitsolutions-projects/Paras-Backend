@@ -18,7 +18,8 @@ export interface TripsheetsService {
   unassigned(): Promise<Parcel[]>;
   /** Drivers offered on the trip form (position Driver, or a driver login). */
   drivers(search?: string): Promise<DriverOption[]>;
-  employees(search?: string): Promise<DriverOption[]>;
+  /** Employees by name; `position` keeps only those whose position or department starts with it (e.g. "hamal"). */
+  employees(search?: string, position?: string): Promise<DriverOption[]>;
   assign(input: AssignInput): Promise<AssignResult>;
   cancel(id: number): Promise<{ parcelId: number }>;
 }
@@ -99,7 +100,7 @@ export function createTripsheetsService(ctx: ServiceContext): TripsheetsService 
 
     unassigned: () => repo.unassignedParcels(),
     drivers: (search) => repo.drivers(search),
-    employees: (search) => repo.employees(search),
+    employees: (search, position) => repo.employees(search, position),
 
     async assign(input) {
       if (!(await repo.vehicleExists(input.vehicleId))) throw new NotFoundError('Vehicle not found');

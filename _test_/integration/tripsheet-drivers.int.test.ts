@@ -52,4 +52,18 @@ describe.skipIf(!RUN_DB_TESTS)('tripsheet driver picker (MySQL)', () => {
     expect(ids).toEqual([noLogin, bothWays, loginOnly]);
     expect(ids).not.toContain(neither);
   });
+
+  it('employees(search, position) keeps only the employees whose position (or department) starts with it', async () => {
+    const inPos = await employee(`E${tag}`, otherPositionId);
+    const inDeptOnly = await employee(`F${tag}`, driverPositionId);
+    const repo = createMySqlTripsheetsRepository(db);
+    // otherPositionId is named PCK-<tag> and the department PCK-<tag> too, so both employees match by department,
+    // but only the first one by position name; the driver-position one still matches through the department.
+    const byPrefix = (await repo.employees(tag, `pck-${tag}`.toLowerCase())).map((e) => e.id);
+    expect(byPrefix).toContain(inPos);
+    expect(byPrefix).toContain(inDeptOnly);
+    expect((await repo.employees(tag, 'driver')).map((e) => e.id)).toContain(inDeptOnly);
+    expect((await repo.employees(tag, 'driver')).map((e) => e.id)).not.toContain(inPos);
+    expect(await repo.employees(tag, 'no-such-position')).toEqual([]);
+  });
 });

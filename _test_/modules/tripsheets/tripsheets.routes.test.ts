@@ -54,6 +54,17 @@ describe('/api/tripsheets', () => {
     await api.get(`/api/tripsheets/drivers?q=${'a'.repeat(61)}`).expect(422);
   });
 
+  it('GET /employees?position= keeps only the employees of that position (hamal lists the hamali workers)', async () => {
+    const db = createMemoryDb({ drivers: [{ id: 7, name: 'UMESH PATIL' }] });
+    db.helpers = [{ id: 9, name: 'BASU HAMAL', position: 'HAMAL' }, { id: 10, name: 'RAVI HAMAL', position: 'Hamali' }, { id: 11, name: 'OFFICE BOY', position: 'OFFICE' }];
+    const t = buildTestApp({ repos: { tripsheets: createMemoryTripsheetsRepository(db) } });
+    const api = await t.agent();
+    expect((await api.get('/api/tripsheets/employees?position=hamal').expect(200)).body).toEqual([{ id: 9, name: 'BASU HAMAL' }, { id: 10, name: 'RAVI HAMAL' }]);
+    expect((await api.get('/api/tripsheets/employees?position=hamal&q=ravi').expect(200)).body).toEqual([{ id: 10, name: 'RAVI HAMAL' }]);
+    expect((await api.get('/api/tripsheets/employees?position=zzz').expect(200)).body).toEqual([]);
+    expect((await api.get('/api/tripsheets/employees').expect(200)).body).toHaveLength(4);
+  });
+
   it('POST / assigns one row per parcel and flips parcel_status to 2', async () => {
     const { api, db } = await setup();
     const res = await api.post('/api/tripsheets').send(assign()).expect(201);

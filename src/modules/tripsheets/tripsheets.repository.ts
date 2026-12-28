@@ -20,7 +20,7 @@ export interface TripsheetsRepository {
   /** Employees whose position is Driver, plus any with a driver login, by name. */
   drivers(search?: string): Promise<DriverOption[]>;
   /** Every employee, by name (the hamali workers of a trip are picked from here). */
-  employees(search?: string): Promise<DriverOption[]>;
+  employees(search?: string, position?: string): Promise<DriverOption[]>;
   vehicleExists(id: number): Promise<boolean>;
   /** Raw rows (one per tripsheet row) for the per-vehicle totals. */
   vehicleTripRows(): Promise<VehicleTripRow[]>;
@@ -29,6 +29,9 @@ export interface TripsheetsRepository {
   /** Deletes the row and resets parcel_status to 1, in one transaction. Returns the parcel id, or null if missing. */
   cancel(id: number): Promise<number | null>;
 }
+
+/** `term%` (starts with) with LIKE wildcards in the term escaped. */
+const likeStarts = (t: string) => `${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /** A typed search returns at most this many names (the picker narrows as the user types). */
 const SEARCH_LIMIT = 50;
@@ -104,12 +107,25 @@ export function createMySqlTripsheetsRepository(db: Db): TripsheetsRepository {
       return rows.map((x) => ({ id: Number(x.emp_id), name: x.name }));
     },
 
-    async employees(search) {
+    async employees(search, position) {
       const term = search?.trim();
+      const pos = position?.trim().toLowerCase();
+      const where: string[] = [];
+      const params: string[] = [];
+      if (pos) {
+        where.push('(LOWER(TRIM(p.position_name)) LIKE ? OR LOWER(TRIM(d.dept_name)) LIKE ?)');
+        params.push(likeStarts(pos), likeStarts(pos));
+      }
+      if (term) {
+        where.push("CONCAT(e.fname, ' ', e.lname) LIKE ?");
+        params.push(likeContains(term));
+      }
       const rows = await db.query<{ emp_id: number; name: string }>(
-        `SELECT emp_id, TRIM(CONCAT(TRIM(fname), ' ', TRIM(lname))) AS name FROM employee${term ? " WHERE CONCAT(fname, ' ', lname) LIKE ?" : ''}
+        `SELECT e.emp_id, TRIM(CONCAT(TRIM(e.fname), ' ', TRIM(e.lname))) AS name
+         FROM employee e LEFT JOIN \`position\` p ON p.position_id = e.position_id LEFT JOIN department d ON d.dept_id = e.dept_id
+         ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
          ORDER BY name${term ? ` LIMIT ${SEARCH_LIMIT}` : ''}`,
-        term ? [likeContains(term)] : [],
+        params,
       );
       return rows.map((x) => ({ id: Number(x.emp_id), name: x.name }));
     },

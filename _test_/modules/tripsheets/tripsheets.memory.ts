@@ -5,9 +5,9 @@ import { createMemoryDb, type MemoryDb } from '../parcels/parcels.memory.js';
 export type TripRecord = Tripsheet;
 
 /** Same contract as the SQL: case-insensitive contains, sorted by name, at most 50 when searching. */
-function byName(list: { id: number; name: string }[], search?: string) {
+function byName(list: { id: number; name: string }[], search?: string): { id: number; name: string }[] {
   const term = search?.trim().toLowerCase();
-  const rows = list.filter((d) => !term || d.name.toLowerCase().includes(term)).map((d) => ({ ...d })).sort((a, b) => a.name.localeCompare(b.name));
+  const rows = list.filter((d) => !term || d.name.toLowerCase().includes(term)).map((d) => ({ id: d.id, name: d.name })).sort((a, b) => a.name.localeCompare(b.name));
   return term ? rows.slice(0, 50) : rows;
 }
 
@@ -45,8 +45,11 @@ export function createMemoryTripsheetsRepository(db: MemoryDb = createMemoryDb()
     async unassignedParcels() {
       return db.parcels.filter((p) => p.parcelStatus === 1).sort((a, b) => b.id - a.id).map((p) => ({ ...p }));
     },
-    async employees(search) {
-      return byName([...db.drivers, ...(db.helpers ?? [])], search);
+    async employees(search, position) {
+      const pos = position?.trim().toLowerCase();
+      // Drivers carry no position in the memory db, so a position filter only keeps the helpers that have a matching one.
+      const all = [...db.drivers.map((d) => ({ ...d, position: 'driver' })), ...(db.helpers ?? [])];
+      return byName(pos ? all.filter((e) => (e.position ?? '').toLowerCase().startsWith(pos)) : all, search);
     },
     async drivers(search) {
       return byName(db.drivers, search);
