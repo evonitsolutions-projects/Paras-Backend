@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '../../src/core/db.js';
 import { createMySqlDriverRepository, driverKey } from '../../src/modules/driver/driver.repository.js';
+import { createMySqlReturnsRepository } from '../../src/modules/returns/returns.repository.js';
 import { createIntegrationDb, RUN_DB_TESTS } from '../helpers/db.js';
 import { cleanup, insertVehicle, marker, parcelsRepo, parcelWrite } from './_trips.fixture.js';
 
-// Requires migrations 004 (emp_password) and 005 (driver_payment).
+// Requires migrations 004 (emp_password), 005 (driver_payment) and 007 (parcel_return).
 describe.skipIf(!RUN_DB_TESTS)('driver repository (MySQL)', () => {
   let db: Db;
   const tag = marker();
@@ -52,6 +53,7 @@ describe.skipIf(!RUN_DB_TESTS)('driver repository (MySQL)', () => {
   });
 
   afterAll(async () => {
+    await db.exec('DELETE FROM parcel_return WHERE emp_id = ?', [empId]);
     await db.exec('DELETE FROM driver_payment WHERE emp_id = ?', [empId]);
     await cleanup(db, [vehicleId], consignor);
     await db.exec('DELETE FROM emp_password WHERE id = ?', [loginId]);
@@ -100,5 +102,28 @@ describe.skipIf(!RUN_DB_TESTS)('driver repository (MySQL)', () => {
   it('shows the collected amount on the parcel row', async () => {
     const rows = await createMySqlDriverRepository(db).parcels(key(), day, day);
     expect(Number(rows.find((r) => Number(r.parcel_id) === parcelIds[0])!.collected)).toBe(500);
+  });
+
+  it('returns a parcel: logs it, takes it off the trip, makes it assignable again and keeps the payments', async () => {
+    const repo = createMySqlDriverRepository(db);
+    const p1 = parcelIds[0]!;
+    await db.exec("UPDATE parcel SET parcel_status = '2' WHERE parcel_id = ?", [p1]);
+    const base = { empId, driverKey: key(), driverName: `${first} ${last}` };
+    expect(await repo.returnParcel({ ...base, parcelId: parcelIds[2]!, reason: 'damaged', note: null })).toEqual({ kind: 'not_found' });
+    const res = await repo.returnParcel({ ...base, parcelId: p1, reason: 'consignee_refused', note: 'Shop shut' });
+    expect(res.kind).toBe('ok');
+    const [parcel] = await db.query<{ parcel_status: string }>('SELECT parcel_status FROM parcel WHERE parcel_id = ?', [p1]);
+    expect(parcel?.parcel_status).toBe('1');
+    expect(await db.query('SELECT 1 FROM add_tripsheet WHERE fk_parcel_id = ?', [p1])).toHaveLength(0);
+    expect(await repo.parcel(key(), p1)).toBeNull();
+    expect(await repo.payments(p1)).toHaveLength(2);
+    expect(await repo.returnParcel({ ...base, parcelId: p1, reason: 'damaged', note: null })).toEqual({ kind: 'not_found' });
+
+    const list = await createMySqlReturnsRepository(db).list({ driverId: empId, page: 1, limit: 10 });
+    expect(list.total).toBe(1);
+    expect(list.rows[0]).toMatchObject({ parcelId: p1, reason: 'consignee_refused', note: 'Shop shut', driverName: `${first} ${last}`, collected: 500, consignorName: consignor, unassigned: true });
+    expect(await createMySqlReturnsRepository(db).list({ driverId: empId, reason: 'damaged', page: 1, limit: 10 })).toMatchObject({ total: 0 });
+    expect(await createMySqlReturnsRepository(db).list({ parcelIds: [], page: 1, limit: 10 })).toEqual({ rows: [], total: 0 });
+    expect(await createMySqlReturnsRepository(db).drivers()).toContainEqual({ id: empId, name: `${first} ${last}` });
   });
 });

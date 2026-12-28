@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 import type { Container } from '../../container.js';
 import { UnauthorizedError } from '../../core/errors.js';
 import { created, ok } from '../../core/http.js';
-import type { DriverRangeQuery, PaymentBody } from './driver.schema.js';
+import type { DriverRangeQuery, PaymentBody, ReturnBody } from './driver.schema.js';
 
 const user = (req: Request) => {
   if (!req.user) throw new UnauthorizedError();
@@ -39,6 +39,10 @@ export function createDriverController(c: Container) {
         discardUpload(req);
         throw err;
       }
+    },
+    async returnParcel(req: Request, res: Response) {
+      const { id } = req.params as unknown as { id: number };
+      created(res, await svc().returnParcel(user(req).id, id, req.body as ReturnBody));
     },
     async screenshot(req: Request, res: Response) {
       const { id } = req.params as unknown as { id: number };

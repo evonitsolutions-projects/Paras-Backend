@@ -4,7 +4,7 @@ import { asyncHandler } from '../../core/http.js';
 import { createUpload, type AllowedFileType } from '../../core/upload.js';
 import { validate } from '../../core/validate.js';
 import { createDriverController, discardUpload } from './driver.controller.js';
-import { driverRangeQuery, parcelParams, paymentParams, paymentSchema } from './driver.schema.js';
+import { driverRangeQuery, parcelParams, paymentParams, paymentSchema, returnSchema } from './driver.schema.js';
 
 /** UPI screenshots are images only. */
 const IMAGE_TYPES: readonly AllowedFileType[] = [
@@ -26,6 +26,7 @@ function validateOrDiscard(schemas: Parameters<typeof validate>[0]): RequestHand
  * Mounted at /api/driver (drivers reach exactly these routes, see core/access.ts).
  *   GET /me   GET /dashboard   GET /parcels (?from&to&status)   GET /parcels/:id
  *   POST /parcels/:id/payments (multipart: mode, amount, transactionNo, screenshot)
+ *   POST /parcels/:id/return (json: reason, note)
  *   GET /payments/:id/screenshot
  */
 export function driverRoutes(c: Container): Router {
@@ -38,6 +39,7 @@ export function driverRoutes(c: Container): Router {
   r.get('/parcels', validate({ query: driverRangeQuery }), asyncHandler(ctl.parcels));
   r.get('/parcels/:id', validate({ params: parcelParams }), asyncHandler(ctl.parcel));
   r.post('/parcels/:id/payments', upload.single('screenshot'), validateOrDiscard({ params: parcelParams, body: paymentSchema }), asyncHandler(ctl.collect));
+  r.post('/parcels/:id/return', validate({ params: parcelParams, body: returnSchema }), asyncHandler(ctl.returnParcel));
   r.get('/payments/:id/screenshot', validate({ params: paymentParams }), asyncHandler(ctl.screenshot));
   return r;
 }

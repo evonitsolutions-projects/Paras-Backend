@@ -47,6 +47,7 @@ export const DRIVER_ALLOWED: ReadonlySet<string> = new Set([
 export const DRIVER_ALLOWED_PATTERNS: ReadonlyArray<{ method: string; path: RegExp; label: string }> = [
   { method: 'GET', path: /^\/driver\/parcels\/[0-9]+$/, label: 'GET /driver/parcels/:id' },
   { method: 'POST', path: /^\/driver\/parcels\/[0-9]+\/payments$/, label: 'POST /driver/parcels/:id/payments' },
+  { method: 'POST', path: /^\/driver\/parcels\/[0-9]+\/return$/, label: 'POST /driver/parcels/:id/return' },
   { method: 'GET', path: /^\/driver\/payments\/[0-9]+\/screenshot$/, label: 'GET /driver/payments/:id/screenshot' },
 ];
 
@@ -68,6 +69,8 @@ export const MANAGER_ALLOWED: ReadonlySet<string> = new Set([
   'POST /cities',
   'GET /reports/daybook',
   'GET /reports/daybook/parcels',
+  'GET /returns',
+  'GET /returns/drivers',
 ]);
 
 /** Manager routes with an id segment (digits only, anchored). */

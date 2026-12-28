@@ -1,7 +1,7 @@
 import type { Db } from '../../core/db.js';
 import { toNumber } from '../../core/convert.js';
 import { parcelColumns } from '../parcels/parcels.mapper.js';
-import type { DriverEmployee, DriverParcelRow, DriverPaymentRecord, PaymentInput, PaymentMode, RecordResult } from './driver.types.js';
+import type { DriverEmployee, DriverParcelRow, DriverPaymentRecord, PaymentInput, PaymentMode, RecordResult, ReturnInput, ReturnReason, ReturnResult } from './driver.types.js';
 
 export interface DriverRepository {
   /** The employee linked to a login (`emp_password.id`); null for a login with no employee. */
@@ -16,6 +16,12 @@ export interface DriverRepository {
   /** Re-checks ownership and the amount due under a row lock, stores the payment and updates the parcel. */
   record(input: PaymentInput): Promise<RecordResult>;
   findPayment(id: number): Promise<DriverPaymentRecord | null>;
+  /**
+   * The driver brings a parcel back: in one transaction (parcel locked, ownership re-checked) logs it in `parcel_return`,
+   * removes it from the trip (add_tripsheet row) and sets parcel_status 1 so it can be assigned again. Payments already
+   * collected stay on record.
+   */
+  returnParcel(input: ReturnInput): Promise<ReturnResult>;
 }
 
 /** Lower-case, single-spaced name: how a trip's typed driver name is compared with `employee.fname + lname`. */
@@ -140,6 +146,32 @@ export function createMySqlDriverRepository(db: Db): DriverRepository {
         );
         const row = await q.query<PaymentRow>(`SELECT ${PAYMENT_COLUMNS} FROM driver_payment WHERE id = ?`, [ins.insertId]);
         return { kind: 'ok', payment: toPayment(row[0] as PaymentRow) } as const;
+      });
+    },
+
+    async returnParcel(i) {
+      return db.tx(async (q) => {
+        const rows = await q.query<{ parcel_id: number; fk_vehicle_id: number | null; vehicle_no: string | null; assigned_date: string | Date | null }>(
+          `SELECT p.parcel_id, at.fk_vehicle_id, v.vehicle_no, at.assigned_date
+           FROM parcel p JOIN add_tripsheet at ON at.fk_parcel_id = p.parcel_id
+           LEFT JOIN add_vehical v ON v.vehical_id = at.fk_vehicle_id
+           WHERE p.parcel_id = ? AND ${TRIP_DRIVER} = ? ORDER BY at.assigned_date DESC LIMIT 1 FOR UPDATE`,
+          [i.parcelId, i.driverKey],
+        );
+        const trip = rows[0];
+        if (!trip) return { kind: 'not_found' } as const;
+        const sum = await q.query<{ s: string | number | null }>('SELECT COALESCE(SUM(amount), 0) AS s FROM driver_payment WHERE parcel_id = ?', [i.parcelId]);
+        const date = trip.assigned_date instanceof Date ? trip.assigned_date.toISOString().slice(0, 10) : trip.assigned_date ? String(trip.assigned_date).slice(0, 10) : null;
+        const ins = await q.exec(
+          `INSERT INTO parcel_return (parcel_id, emp_id, driver_name, vehicle_id, vehicle_no, assigned_date, reason, note, amt_collected)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [i.parcelId, i.empId, i.driverName, trip.fk_vehicle_id, trip.vehicle_no, date, i.reason, i.note, toNumber(sum[0]?.s)],
+        );
+        await q.exec('DELETE FROM add_tripsheet WHERE fk_parcel_id = ?', [i.parcelId]);
+        await q.exec("UPDATE parcel SET parcel_status = '1' WHERE parcel_id = ?", [i.parcelId]);
+        const saved = await q.query<{ id: number; returned_at: string | Date }>('SELECT id, returned_at FROM parcel_return WHERE id = ?', [ins.insertId]);
+        const at = saved[0]?.returned_at;
+        return { kind: 'ok', record: { id: ins.insertId, parcelId: i.parcelId, reason: i.reason as ReturnReason, note: i.note ?? '', returnedAt: at instanceof Date ? at.toISOString() : String(at ?? '') } } as const;
       });
     },
 

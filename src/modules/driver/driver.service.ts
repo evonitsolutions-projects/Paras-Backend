@@ -6,9 +6,9 @@ import { resolveUploadPath } from '../../core/upload.js';
 import { toParcel } from '../parcels/parcels.mapper.js';
 import { toNumber } from '../../core/convert.js';
 import { driverKey } from './driver.repository.js';
-import type { PaymentBody } from './driver.schema.js';
+import type { PaymentBody, ReturnBody } from './driver.schema.js';
 import type {
-  DriverDashboard, DriverEmployee, DriverParcel, DriverParcelDetail, DriverParcelRow, DriverPayment, DriverPaymentRecord, DriverProfile, DriverStop, DriverTrip,
+  DriverDashboard, DriverEmployee, ReturnRecord, DriverParcel, DriverParcelDetail, DriverParcelRow, DriverPayment, DriverPaymentRecord, DriverProfile, DriverStop, DriverTrip,
 } from './driver.types.js';
 
 export interface DriverService {
@@ -18,6 +18,8 @@ export interface DriverService {
   parcel(loginId: number, parcelId: number): Promise<DriverParcelDetail>;
   /** Records cash or UPI received for a parcel. `screenshot` is the stored file name when one was uploaded. */
   collect(loginId: number, parcelId: number, body: PaymentBody, screenshot: string | null): Promise<DriverPayment>;
+  /** The driver brings the parcel back: logged with the reason, taken off the trip and made assignable again. */
+  returnParcel(loginId: number, parcelId: number, body: ReturnBody): Promise<ReturnRecord>;
   /** Absolute path of a payment screenshot the driver (or an admin) may read. */
   screenshotPath(user: { id: number; role: string }, paymentId: number): Promise<string>;
 }
@@ -185,6 +187,20 @@ export function createDriverService(ctx: ServiceContext): DriverService {
         ]);
       }
       return toPaymentDto(res.payment);
+    },
+
+    async returnParcel(loginId, parcelId, body) {
+      const e = await employee(loginId);
+      const res = await repo.returnParcel({
+        empId: e.empId,
+        driverKey: keyOf(e),
+        driverName: `${e.firstName} ${e.lastName}`.trim(),
+        parcelId,
+        reason: body.reason,
+        note: body.note ? body.note : null,
+      });
+      if (res.kind === 'not_found') throw new NotFoundError('This parcel is not on one of your trips');
+      return res.record;
     },
 
     async screenshotPath(user, paymentId) {

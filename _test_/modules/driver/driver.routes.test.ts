@@ -251,3 +251,44 @@ describe('GET /api/driver/dashboard', () => {
     expect(JSON.stringify(parcels.body)).toContain('"hamaliCharge":350');
   });
 });
+
+describe('POST /api/driver/parcels/:id/return', () => {
+  it('logs the return, takes the parcel off the trip and keeps collected money on record', async () => {
+    const t = setup();
+    const api = await driverAgent(t);
+    await api.post('/api/driver/parcels/1/payments').field('mode', 'cash').field('amount', '200').expect(201);
+    const res = await api.post('/api/driver/parcels/1/return').send({ reason: 'consignee_refused', note: ' shop closed ' }).expect(201);
+    expect(res.body).toMatchObject({ parcelId: 1, reason: 'consignee_refused', note: 'shop closed' });
+    expect(t.db.returns).toHaveLength(1);
+    expect(t.db.returns[0]).toMatchObject({ empId: 10, driverName: 'Umesh Patil', parcelId: 1, collected: 200 });
+    await api.get('/api/driver/parcels/1').expect(404);
+    const left = await api.get('/api/driver/parcels?from=2026-05-01&to=2026-05-10').expect(200);
+    expect(left.body.map((p: { id: number }) => p.id)).toEqual([2]);
+    expect(t.db.payments).toHaveLength(1);
+  });
+  it('needs a reason from the list; "other" needs a note', async () => {
+    const t = setup();
+    const api = await driverAgent(t);
+    await api.post('/api/driver/parcels/1/return').send({}).expect(422);
+    await api.post('/api/driver/parcels/1/return').send({ reason: 'bored' }).expect(422);
+    await api.post('/api/driver/parcels/1/return').send({ reason: 'other' }).expect(422);
+    await api.post('/api/driver/parcels/1/return').send({ reason: 'other', note: '   ' }).expect(422);
+    await api.post('/api/driver/parcels/1/return').send({ reason: 'damaged', note: 'x'.repeat(256) }).expect(422);
+    expect(t.db.returns).toHaveLength(0);
+    await api.post('/api/driver/parcels/1/return').send({ reason: 'other', note: 'Road blocked' }).expect(201);
+  });
+  it('refuses another driver\'s parcel and one already returned', async () => {
+    const t = setup();
+    const api = await driverAgent(t);
+    await api.post('/api/driver/parcels/3/return').send({ reason: 'damaged' }).expect(404);
+    await api.post('/api/driver/parcels/999/return').send({ reason: 'damaged' }).expect(404);
+    await api.post('/api/driver/parcels/1/return').send({ reason: 'damaged' }).expect(201);
+    await api.post('/api/driver/parcels/1/return').send({ reason: 'damaged' }).expect(404);
+  });
+  it('needs a driver session', async () => {
+    const t = setup();
+    await request(t.app).post('/api/driver/parcels/1/return').send({ reason: 'damaged' }).expect(401);
+    const api = await t.agent(TEST_ASSIGNER);
+    await api.post('/api/driver/parcels/1/return').send({ reason: 'damaged' }).expect(403);
+  });
+});

@@ -27,6 +27,7 @@ import { reportsRoutes } from './modules/reports/reports.routes.js';
 import { lookupRoutes } from './modules/lookup/lookup.routes.js';
 import { driverRoutes } from './modules/driver/driver.routes.js';
 import { auditRoutes } from './modules/audit/audit.routes.js';
+import { returnsRoutes } from './modules/returns/returns.routes.js';
 
 /** Protected module routers: each is mounted at /api/<path> behind requireAuth. */
 export const MODULE_MOUNTS: ReadonlyArray<{ path: string; routes: (c: Container) => Router }> = [
@@ -49,6 +50,7 @@ export const MODULE_MOUNTS: ReadonlyArray<{ path: string; routes: (c: Container)
   { path: 'lookup', routes: lookupRoutes },
   { path: 'driver', routes: driverRoutes },
   { path: 'audit', routes: auditRoutes },
+  { path: 'returns', routes: returnsRoutes },
 ];
 
 export function createApp(c: Container): Express {

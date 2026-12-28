@@ -1,6 +1,6 @@
 import { toNumber } from '../../../src/core/convert.js';
 import { driverKey, type DriverRepository } from '../../../src/modules/driver/driver.repository.js';
-import type { DriverEmployee, DriverParcelRow, DriverPaymentRecord } from '../../../src/modules/driver/driver.types.js';
+import type { DriverEmployee, DriverParcelRow, DriverPaymentRecord, ReturnInput } from '../../../src/modules/driver/driver.types.js';
 
 export interface MemoryTrip {
   driverName: string;
@@ -25,6 +25,8 @@ export interface MemoryDriverDb {
   payments: DriverPaymentRecord[];
   /** parcel_id -> stored parcel money columns after payments */
   parcelState: Map<number, { amtPaid: string; amtPending: string; status: string; isPaid: number }>;
+  /** Every return the driver repository logged. */
+  returns: Array<ReturnInput & { id: number; returnedAt: string; collected: number }>;
   today: string;
 }
 
@@ -34,7 +36,7 @@ export const makeEmployee = (over: Partial<DriverEmployee> = {}): DriverEmployee
 
 export function createMemoryDriverDb(seed: Partial<MemoryDriverDb> = {}): MemoryDriverDb & { repo: DriverRepository } {
   const db: MemoryDriverDb = {
-    employees: new Map(), trips: [], payments: [], parcelState: new Map(), today: '2026-05-10', ...seed,
+    employees: new Map(), trips: [], payments: [], returns: [], parcelState: new Map(), today: '2026-05-10', ...seed,
   };
   const row = (t: MemoryTrip): DriverParcelRow => {
     const st = db.parcelState.get(t.parcelId);
@@ -76,6 +78,16 @@ export function createMemoryDriverDb(seed: Partial<MemoryDriverDb> = {}): Memory
       const settled = now >= total - 0.001;
       db.parcelState.set(i.parcelId, { amtPaid: String(settled ? total : now), amtPending: String(settled ? 0 : total - now), status: settled ? '2' : '1', isPaid: settled ? 1 : 0 });
       return { kind: 'ok', payment };
+    },
+    async returnParcel(i) {
+      const t = mine(i.driverKey).find((x) => x.parcelId === i.parcelId);
+      if (!t) return { kind: 'not_found' };
+      const collected = db.payments.filter((p) => p.parcelId === i.parcelId).reduce((s, p) => s + p.amount, 0);
+      const returnedAt = `${db.today}T11:00:00.000Z`;
+      const id = db.returns.length + 1;
+      db.returns.push({ ...i, id, returnedAt, collected });
+      db.trips = db.trips.filter((x) => x.parcelId !== i.parcelId);
+      return { kind: 'ok', record: { id, parcelId: i.parcelId, reason: i.reason, note: i.note ?? '', returnedAt } };
     },
     async findPayment(id) { return db.payments.find((p) => p.id === id) ?? null; },
   };

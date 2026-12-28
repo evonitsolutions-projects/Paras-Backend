@@ -40,6 +40,8 @@ import { createMySqlReportsRepository, type ReportsRepository } from './modules/
 import { createReportsService, type ReportsService } from './modules/reports/reports.service.js';
 import { createMySqlDriverRepository, type DriverRepository } from './modules/driver/driver.repository.js';
 import { createDriverService, type DriverService } from './modules/driver/driver.service.js';
+import { createMySqlReturnsRepository, type ReturnsRepository } from './modules/returns/returns.repository.js';
+import { createReturnsService, type ReturnsService } from './modules/returns/returns.service.js';
 import { createMySqlAuditRepository, type AuditRepository } from './modules/audit/audit.repository.js';
 import { createAuditService, type AuditService } from './modules/audit/audit.service.js';
 import { createMySqlLookupRepository, type LookupRepository } from './modules/lookup/lookup.repository.js';
@@ -72,6 +74,7 @@ export interface Repos {
   lookup: LookupRepository;
   driver: DriverRepository;
   audit: AuditRepository;
+  returns: ReturnsRepository;
 }
 
 export interface Services {
@@ -95,6 +98,7 @@ export interface Services {
   lookup: LookupService;
   driver: DriverService;
   audit: AuditService;
+  returns: ReturnsService;
 }
 
 /** What every create<Name>Service(ctx) receives. */
@@ -144,6 +148,7 @@ const mysqlRepos: RepoFactories = {
   lookup: createMySqlLookupRepository,
   driver: createMySqlDriverRepository,
   audit: createMySqlAuditRepository,
+  returns: createMySqlReturnsRepository,
 };
 
 /** Placeholder for a repository a test did not supply: any method access fails loudly. */
@@ -192,6 +197,7 @@ export function createContainer(deps: ContainerDeps): Container {
     lookup: createLookupService(ctx),
     driver: createDriverService(ctx),
     audit: createAuditService(ctx),
+    returns: createReturnsService(ctx),
   };
 
   return { ...ctx, ...(db ? { db } : {}), services, requireAuth: requireAuth(tokens) };

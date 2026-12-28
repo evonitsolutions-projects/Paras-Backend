@@ -140,3 +140,26 @@ export type RecordResult =
   | { kind: 'ok'; payment: DriverPaymentRecord }
   | { kind: 'not_found' }
   | { kind: 'overpay'; due: number };
+
+/** Why a driver brought a parcel back. Clients show a label for each. */
+export const RETURN_REASONS = ['consignee_not_found', 'consignee_refused', 'wrong_address', 'payment_issue', 'damaged', 'other'] as const;
+export type ReturnReason = (typeof RETURN_REASONS)[number];
+
+export interface ReturnInput {
+  empId: number;
+  driverKey: string;
+  driverName: string;
+  parcelId: number;
+  reason: ReturnReason;
+  note: string | null;
+}
+
+export interface ReturnRecord {
+  id: number;
+  parcelId: number;
+  reason: ReturnReason;
+  note: string;
+  returnedAt: string;
+}
+
+export type ReturnResult = { kind: 'ok'; record: ReturnRecord } | { kind: 'not_found' };

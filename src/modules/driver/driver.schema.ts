@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { idSchema } from '../../core/http.js';
 import { isoDate } from '../parcels/parcels.schema.js';
+import { RETURN_REASONS } from './driver.types.js';
 
 const optionalDate = z.preprocess((v) => (v === '' ? undefined : v), isoDate.optional());
 
@@ -24,3 +25,12 @@ export const paymentSchema = z.object({
   ),
 });
 export type PaymentBody = z.infer<typeof paymentSchema>;
+
+/** Return a parcel: a reason from the list, plus a note (required when the reason is "other"). */
+export const returnSchema = z
+  .object({
+    reason: z.enum(RETURN_REASONS),
+    note: z.preprocess((v) => (typeof v === 'string' ? v.trim() : v), z.string().max(255, 'Note is too long').optional()),
+  })
+  .refine((b) => b.reason !== 'other' || !!b.note, { path: ['note'], message: 'Tell us why the parcel is returned' });
+export type ReturnBody = z.infer<typeof returnSchema>;
